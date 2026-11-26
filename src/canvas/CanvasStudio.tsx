@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Store, hitShape, pageBounds, type Diff, type DiffSource, type ShapeRecord } from "@quickdrawjs/core";
 import { Quickdraw, type Editor, type QuickdrawRef } from "@quickdrawjs/react";
 import { parseCanvasCitation } from "./citation-focus";
@@ -14,7 +14,7 @@ import { stableJson } from "./stable-json";
 import { compileExpression, evaluateScientificObjects } from "./expressions";
 import { GroundingBadges, objectTitle } from "./SceneGlyph";
 import { applyArtifactBriefProposal, applyCanvasProposal, applyCanvasObjectProposal, canvasEditSchema, canvasObjectCreateSchema, MathProposalValidationError, moleculeProposalSchema, proposeArtifactBrief, proposeCanvasEdit, proposeCanvasObject, proposeMolecule, type ArtifactBriefProposal, type CanvasObjectProposal, type CanvasProposal } from "./tutor";
-import { Atom, BookOpen, ChevronDown, Download, FileText, FolderOpen, Link2, ListChecks, Plus, Redo2, Search, Tag, Trash2, Undo2, Upload, X } from "lucide-react";
+import { Atom, BookOpen, ChevronDown, Download, FileText, FolderOpen, Link2, ListChecks, MoreHorizontal, Plus, Redo2, Search, Tag, Trash2, Undo2, Upload, X } from "lucide-react";
 import { formalCharge, vectorMagnitude, type Element } from "../science";
 import { canvasTools, type CanvasTool } from "./registry";
 import { bondOrderSum, createObject, emptyCanvasDocument, formalChargeForAtom, moleculeBonds, newId, parseCanvasDocument, type BondOrder, type CanvasDocument, type MoleculeAtom, type MoleculeBond, type ScientificObject } from "./model";
@@ -42,7 +42,7 @@ type Board = { id: string; name: string; revision: number };
 type PersistedBoard = { id: string; course_id: string; lesson_id: string; revision: number; document: string };
 type ExampleSession = { exampleId: string; states: CompiledExampleState[]; player: PlayerState; mode: "replay" | "editing" };
 type AnalysisTelemetry = { totalMs: number; imageEgress: boolean; usage: Array<{ provider: string; calls: number; promptTokens: number; completionTokens: number; costUsd: number }> };
-type Props = { courseId: string; lessonId: string; theme: "light" | "dark"; onStatus: (status: string) => void; onOpenNote: (id: string) => void; onOpenDocument: (id: string, title: string) => void; onSummary: (summary: { objectCount: number; objectTypes: Record<string, number> }) => void; onSelectedObject?: (object: { id: string; name: string } | null) => void; preferredBoardId?: string; onBoardState?: (state: { id: string; revision: number; saved: boolean }) => void; activityMode?: boolean; focusCitation?: { ref: string; key: number } };
+type Props = { courseId: string; lessonId: string; theme: "light" | "dark"; onStatus: (status: string) => void; onOpenNote: (id: string) => void; onOpenDocument: (id: string, title: string) => void; onSummary: (summary: { objectCount: number; objectTypes: Record<string, number> }) => void; onSelectedObject?: (object: { id: string; name: string } | null) => void; preferredBoardId?: string; onBoardState?: (state: { id: string; revision: number; saved: boolean }) => void; activityMode?: boolean; focusCitation?: { ref: string; key: number }; surfaceTools?: ReactNode };
 
 /** Student-facing field names for a proposed edit; never expose serialized object fields. */
 function readableChangeFields(before: ScientificObject, after: ScientificObject): string {
@@ -133,7 +133,7 @@ function latexFromAnalysis(analysis: CanvasAnalysisResult): string {
   return text.trim().slice(0, 500) || "\\text{unread handwriting}";
 }
 
-export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, onOpenDocument, onSummary, onSelectedObject, preferredBoardId, onBoardState, activityMode = false, focusCitation }: Props) {
+export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, onOpenDocument, onSummary, onSelectedObject, preferredBoardId, onBoardState, activityMode = false, focusCitation, surfaceTools }: Props) {
   const quickdrawRef = useRef<QuickdrawRef>(null);
   const editorRef = useRef<Editor | null>(null);
   const editorListeners = useRef<Array<() => void>>([]);
@@ -179,6 +179,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false });
   const [boardMenu, setBoardMenu] = useState(false);
   const [boardFileOpen, setBoardFileOpen] = useState(false);
+  const [surfaceToolsOpen, setSurfaceToolsOpen] = useState(false);
   const [objectsPanelOpen, setObjectsPanelOpen] = useState(false);
   const [bulkSelection, setBulkSelection] = useState<string[]>([]);
   const [proposal, setProposal] = useState<CanvasProposal>();
@@ -1134,18 +1135,19 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
         {document.objects.length === 0 ? <p>No objects on this board</p> : document.objects.map((object) => <label key={object.id}><input type="checkbox" checked={bulkSelection.includes(object.id)} onChange={() => setBulkSelection((current) => current.includes(object.id) ? current.filter((id) => id !== object.id) : [...current, object.id])} />{names.get(object.id) ?? objectName(object)}</label>)}
         <button type="button" className="button-soft" data-testid="delete-selected-objects" disabled={!bulkSelection.length} onClick={() => { replaceObjects(document.objects.filter((object) => !bulkSelection.includes(object.id))); setBulkSelection([]); onStatus(`Deleted ${bulkSelection.length} object${bulkSelection.length === 1 ? "" : "s"}`); }}><Trash2 size={13} /> Delete selected ({bulkSelection.length})</button>
       </div>}
+      {surfaceTools && <div className="surface-tools-wrap">
+        <button type="button" className="tool-chip surface-tools-button" data-testid="surface-tools-menu" aria-expanded={surfaceToolsOpen} aria-label="More surface tools" onClick={() => setSurfaceToolsOpen((open) => !open)}><MoreHorizontal size={15} /> More</button>
+        {surfaceToolsOpen && <div className="surface-tools-menu" data-testid="surface-tools" role="group" aria-label="More surface tools">
+          {surfaceTools}
+          <span className="menu-heading">Board options</span>
+          <label className="canvas-egress" title="When on, cropped ink images may be sent to the configured cloud OCR providers. When off, ink images stay on this device and text-only analysis continues."><input type="checkbox" checked={allowImageEgress} onChange={(event) => { const next = event.target.checked; setAllowImageEgress(next); try { localStorage.setItem("studyai.canvas.imageEgress", next ? "on" : "off"); } catch { /* storage unavailable */ } }} />Cloud ink OCR</label>
+          <label className="canvas-palm" title="Once a stylus is seen, resting palms (touch pointers) stop drawing. Mouse input is never affected."><input type="checkbox" aria-label="Palm rejection" checked={palmRejection} onChange={(event) => togglePalmRejection(event.target.checked)} />Palm rejection</label>
+          {canvasAnalysis && analysisTelemetry && <output className="canvas-analysis-meta" title={analysisTelemetry.usage.length ? analysisTelemetry.usage.map((entry) => `${entry.provider}: ${entry.calls} call(s), ${entry.promptTokens + entry.completionTokens} tokens, $${entry.costUsd.toFixed(6)}`).join("\n") : "No cloud provider calls; deterministic and local stages only."}>{(analysisTelemetry.totalMs / 1000).toFixed(1)} s · {analysisTelemetry.usage.length ? `$${analysisTelemetry.usage.reduce((sum, entry) => sum + entry.costUsd, 0).toFixed(4)}` : "local only"}</output>}
+        </div>}
+      </div>}
       {scienceMode && <span className="science-mode-status" role="status">{["vector", "force", "measurement", "relationship", "bond"].includes(scienceMode) ? "Drag to draw" : "Click to place"} {scienceMode} · Esc cancels</span>}
       {selectedId && <div className="science-selection-actions"><button className="button-soft" aria-label="Inspect selected object" onClick={() => setEditingId(selectedId)}>Inspect</button><button className="button-soft" aria-label="Send scientific object to back" onClick={() => { const object = document.objects.find((item) => item.id === selectedId)!; replaceObjects([object, ...document.objects.filter((item) => item.id !== selectedId)]); }}>Back</button><button className="button-soft" aria-label="Bring scientific object to front" onClick={() => { const object = document.objects.find((item) => item.id === selectedId)!; replaceObjects([...document.objects.filter((item) => item.id !== selectedId), object]); }}>Front</button><button className="button-soft" aria-label="Delete selected scientific object" onClick={() => { replaceObjects(document.objects.filter((item) => item.id !== selectedId)); setSelectedId(undefined); }}>Delete</button></div>}
       <div className="canvas-actions">
-        <label className="canvas-egress" title="When on, cropped ink images may be sent to the configured cloud OCR providers. When off, ink images stay on this device and text-only analysis continues.">
-          <input type="checkbox" checked={allowImageEgress} onChange={(event) => { const next = event.target.checked; setAllowImageEgress(next); try { localStorage.setItem("studyai.canvas.imageEgress", next ? "on" : "off"); } catch { /* storage unavailable */ } }} />Cloud ink OCR
-        </label>
-        <label className="canvas-palm" title="Once a stylus is seen, resting palms (touch pointers) stop drawing. Mouse input is never affected.">
-          <input type="checkbox" aria-label="Palm rejection" checked={palmRejection} onChange={(event) => togglePalmRejection(event.target.checked)} />Palm rejection
-        </label>
-        {canvasAnalysis && analysisTelemetry && <output className="canvas-analysis-meta" title={analysisTelemetry.usage.length ? analysisTelemetry.usage.map((entry) => `${entry.provider}: ${entry.calls} call(s), ${entry.promptTokens + entry.completionTokens} tokens, $${entry.costUsd.toFixed(6)}`).join("\n") : "No cloud provider calls; deterministic and local stages only."}>
-          {(analysisTelemetry.totalMs / 1000).toFixed(1)} s · {analysisTelemetry.usage.length ? `$${analysisTelemetry.usage.reduce((sum, entry) => sum + entry.costUsd, 0).toFixed(4)}` : "local only"}
-        </output>}
         <button className="button-soft" aria-label="Analyze board" disabled={!activeBoard || loading || analysisBusy || proposalBusy} title="Select freehand strokes to target their complete ink groups; otherwise the highest-scoring, spatially diverse groups are analyzed." onClick={() => void analyzeBoard()}><Atom size={14} />{analysisBusy ? "Analyzing…" : "Analyze board"}</button>
         <button className="button-soft" aria-label="Review canvas labels" aria-pressed={recognitionOpen} disabled={!activeBoard || loading} title="Teach selected ink a label, then accept, correct, or dismiss recognition candidates." onClick={() => void openRecognition()}><Tag size={14} />Labels</button>
         <button className="icon-button" title="Undo" aria-label="Undo canvas change" disabled={!undoState.canUndo} onClick={undo}><Undo2 size={15} /></button>

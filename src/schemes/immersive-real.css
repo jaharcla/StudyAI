@@ -30,27 +30,8 @@
 .app-shell .lesson-header,
 .app-shell .canvas-pane .pane-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
-/* Toolbar becomes a floating pill, below the canvas's own tool bar */
-.app-shell .workspace-toolbar{position:absolute;z-index:20;top:108px;left:50%;transform:translateX(-50%);height:auto;padding:5px;border:1px solid #e0d9cd;border-radius:10px;background:rgba(255,253,248,.96);box-shadow:0 8px 26px rgba(60,44,25,.08);gap:6px}
-/* Keep the pill over the canvas half in Split, and out of the document heading in Lecture */
-.app-shell.view-split .workspace-toolbar{left:calc(25vw + 95px)}
-.app-shell.view-lecture .workspace-toolbar{left:18px;transform:none}
-/* Contextual molecule/Lewis tools render at the top of the board. Drop the
-   floating view pill below them so their right-hand buttons stay clickable. */
-.app-shell:has(.molecule-drawing-tools) .workspace-toolbar{top:164px}
-/* The object inspector docks on the right too — the floating tutor would cover
-   its fields and buttons. Give the inspector the space until it closes. */
-.app-shell:has(.lewis-sidebar) .tutor-panel,
-.app-shell:has(.lewis-sidebar) .reopen-tutor,
-.app-shell:has(.canvas-object-editor) .tutor-panel,
-.app-shell:has(.canvas-object-editor) .reopen-tutor,
-.app-shell:has(.molecule-drawing-tools) .tutor-panel,
-.app-shell:has(.molecule-drawing-tools) .reopen-tutor,
-.app-shell:has(.canvas-recognition) .tutor-panel,
-.app-shell:has(.canvas-recognition) .reopen-tutor,
-.app-shell:has(.activity-task-panel) .tutor-panel,
-.app-shell:has(.activity-task-panel) .reopen-tutor{display:none}
-.app-shell .view-switch button,.app-shell .tool-chip{padding:6px 9px;font-size:10px;border-radius:6px}
+/* Navigation and view selection live in the top bar. The canvas keeps one
+   tool row; secondary surface actions sit in a disclosure on that row. */
 .app-shell .view-switch button.current,.app-shell .tool-chip.active{background:#2a2621;color:#f7f2ea}
 
 /* Work area: canvas alone, lecture alone, or a real 50/50 split */
@@ -111,7 +92,6 @@
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 
 @media(max-width:760px){
-  .app-shell .workspace-toolbar{top:104px;left:10px;transform:none;max-width:calc(100vw - 20px);overflow:auto}
   .app-shell .tutor-panel{top:auto;bottom:0;right:0;left:0;width:100%;height:62vh;border-radius:14px 14px 0 0}
   .app-shell.tutor-open .work-area{padding-right:0;padding-bottom:62vh}
   .study-stage .stage-sidebar{display:none}
@@ -121,7 +101,7 @@
 /* Accessibility pass: tinted secondary text, real hit targets, keyboard focus. */
 .app-shell .topbar .breadcrumbs{color:#695f52}
 .app-shell .topbar .breadcrumbs b{color:#2a2621}
-.app-shell .topbar button,.app-shell .workspace-toolbar button,.app-shell .workspace-toolbar select{min-height:44px}
+.app-shell .topbar button{min-height:44px}
 .app-shell .topbar button,.app-shell .topbar .immersive-actions button,.app-shell .topbar .top-actions button,.app-shell .tutor-header button,.app-shell .tutor-context button,.app-shell .modal-shade button.icon-button{min-width:44px;min-height:44px}
 .app-shell .di-tool-button,.app-shell .di-icon-button,.app-shell .di-delete-button{width:44px;height:44px}
 .app-shell .canvas-tools-bar button,.app-shell .canvas-actions button{min-width:44px;min-height:44px}
@@ -130,8 +110,6 @@
 .app-shell .science-tabs button.current,.app-shell .science-result b{color:#8d583e}
 .app-shell .tree-sub{color:#626a76}
 .app-shell .button-primary{background:#8d583e;color:#fff}
-.app-shell .workspace-toolbar{left:calc(50% - 70px)}
-.app-shell.view-split .workspace-toolbar{left:calc(25vw + 24px)}
 .app-shell .canvas-board>.narration-open{z-index:22}
 .app-shell .narration-progress button{--narration-bar:#dcd6ca}
 .app-shell .narration-progress button.current{--narration-bar:#b45f12}
@@ -148,6 +126,96 @@
 .app-shell.dark .narration-progress button.current{--narration-bar:#e5952c}
 .app-shell.dark .narration-panel header span,.app-shell.dark .narration-cue-index,.app-shell.dark .narration-panel footer{color:#c6ced9}
 @media(prefers-reduced-motion:reduce){
-  .app-shell .sidebar,.app-shell .sidebar-scrim,.app-shell .workspace-toolbar,.app-shell .coach-dock{transition:none!important;animation:none!important}
+  .app-shell .sidebar,.app-shell .sidebar-scrim,.app-shell .coach-dock{transition:none!important;animation:none!important}
   .app-shell .narration-progress button,.app-shell .steppable-tick{transition:none!important}
+}
+
+/* ---- Cohesion pass: one calm workspace, tokens from DESIGN.md ---- */
+:root{
+  --paper:#f4f1ea;
+  --paper-2:#f1eee7;
+  --surface:#fffdf8;
+  --ink:#2b2824;
+  --ink-2:#6b645b;
+  --ink-3:#9a9288;
+  --rule:#e4ded3;
+  --rule-soft:#efeae0;
+  --accent:#8e5a41;
+  --accent-hover:#7c4d37;
+  --accent-tint:#f3e7df;
+  --shadow:0 1px 2px rgba(43,40,36,.06),0 10px 30px rgba(43,40,36,.07);
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
+}
+.app-shell.dark{
+  --paper:#1c1a17; --paper-2:#171512; --surface:#252220;
+  --ink:#f2eee6; --ink-2:#b7afa3; --ink-3:#948b7e;
+  --rule:#3a352f; --rule-soft:#302c26;
+  --accent:#d79a7a; --accent-hover:#c48767; --accent-tint:#3a2b24;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 30px rgba(0,0,0,.35);
+}
+body{background:var(--paper)}
+.app-shell{background:var(--paper)}
+
+/* Top bar: one quiet navigation row, generous gaps, no outlined cards. */
+.app-shell .topbar{height:64px;padding:0 var(--space-6);gap:var(--space-4);background:linear-gradient(var(--paper) 84%,rgba(244,241,234,0))}
+.app-shell.dark .topbar{background:linear-gradient(var(--paper) 84%,rgba(28,26,23,0))}
+.app-shell .topbar .breadcrumbs{order:-2;flex:none;gap:var(--space-2);color:var(--ink-2);font:500 13px/1.4 "DM Sans",system-ui,sans-serif}
+.app-shell .topbar .breadcrumbs b{color:var(--ink);font-weight:600}
+.app-shell .surface-next-chip{order:-1;display:inline-flex;align-items:center;gap:5px;flex:none;height:36px;padding:0 var(--space-2);border:0;border-radius:8px;background:transparent;color:var(--accent);font:600 11px/1 "DM Sans",sans-serif;cursor:pointer}
+.app-shell .surface-next-chip span{color:var(--ink-3);font-weight:500}
+.app-shell .surface-next-chip b{font-weight:600}
+.app-shell .topbar .view-surface{order:0;display:flex;align-items:center;gap:var(--space-2);flex:none}
+.app-shell .topbar .view-switch{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1);border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
+.app-shell .topbar .view-switch button{height:34px;min-height:34px;gap:6px;padding:0 var(--space-3);border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .view-switch button:hover{background:var(--accent-tint);color:var(--accent)}
+.app-shell .topbar .view-switch button.current{background:var(--accent-tint);color:var(--accent)}
+.app-shell .topbar .tool-chip.toggle{height:34px;min-height:34px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .tool-chip.toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent)}
+.app-shell .topbar .immersive-actions{order:1;gap:var(--space-1);margin-left:auto}
+.app-shell .topbar .immersive-actions button{height:36px;min-height:36px;gap:6px;padding:0 var(--space-3);border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .immersive-actions button:hover{background:var(--accent-tint);color:var(--accent)}
+.app-shell .topbar .immersive-actions button.primary{background:var(--ink);color:var(--surface)}
+.app-shell .topbar .top-actions{order:2;gap:var(--space-1);padding-left:var(--space-3);border-left:1px solid var(--rule)}
+.app-shell .topbar .top-actions .icon-button{width:36px;height:36px;min-width:36px;min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
+.app-shell .topbar .top-actions .icon-button:hover,.app-shell .topbar .top-actions .icon-button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent)}
+
+/* Work area and the canvas's single tool row. */
+.app-shell .work-area{top:64px}
+.app-shell.tutor-open .work-area{padding-right:calc(var(--tutor-width,340px) + var(--space-4))}
+.app-shell .canvas-tools-bar{height:56px;flex-basis:56px;gap:var(--space-2);padding:0 var(--space-4);border-bottom:1px solid var(--rule-soft);background:var(--paper)}
+.app-shell .canvas-tools-bar .canvas-board-button{height:36px;min-height:36px;padding:0 var(--space-2);color:var(--ink);font:600 13px/1 "DM Sans",sans-serif}
+.app-shell .canvas-tools-bar .button-soft,.app-shell .canvas-tools-bar .tool-chip{height:36px;min-height:36px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .canvas-tools-bar .button-soft:hover,.app-shell .canvas-tools-bar .tool-chip:hover{border-color:var(--accent);color:var(--accent)}
+.app-shell .canvas-tools-bar .icon-button{width:36px;height:36px;min-width:36px;min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
+.app-shell .canvas-tools-bar .icon-button:hover{background:var(--accent-tint);color:var(--accent)}
+.app-shell .canvas-tools-bar .canvas-egress,.app-shell .canvas-tools-bar .canvas-palm,.app-shell .canvas-tools-bar .canvas-analysis-meta{color:var(--ink-2);font:400 11px/1.4 "DM Sans",sans-serif;white-space:nowrap}
+.app-shell .surface-tools-wrap{position:relative;flex:none}
+.app-shell .surface-tools-button{gap:6px}
+.app-shell .surface-tools-menu{position:absolute;z-index:46;left:0;top:42px;display:grid;gap:var(--space-1);min-width:212px;padding:var(--space-2);border:1px solid var(--rule);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}
+.app-shell .surface-tools-menu .tool-chip{justify-content:flex-start;width:100%}
+.app-shell .surface-tools-menu .menu-heading{padding:var(--space-2) var(--space-3) var(--space-1);color:var(--ink-3);font:600 10px/1.3 "DM Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase}
+.app-shell .canvas-empty-state{top:var(--space-7);padding:var(--space-4) var(--space-5);border:0;border-radius:12px;background:var(--surface);box-shadow:var(--shadow);font:400 13px/1.55 "DM Sans",sans-serif}
+.app-shell .canvas-empty-state>span{font-size:11px}
+.app-shell .palette-heading,.app-shell .context-label,.app-shell .nav-label{font:600 11px/1.3 "DM Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+
+/* Tutor becomes a true sidecar: docked, full height, no floating island. */
+.app-shell .tutor-panel{top:64px;right:0;bottom:0;left:auto;width:var(--tutor-width,340px);max-width:42vw;height:auto;border:0;border-radius:0;background:var(--surface);box-shadow:none}
+.app-shell .tutor-header{flex-basis:64px;padding:0 var(--space-4);border-bottom:1px solid var(--rule-soft)}
+.app-shell .tutor-title b{color:var(--ink);font:600 15px/1.3 "DM Sans",sans-serif}
+.app-shell .tutor-title small{color:var(--ink-2);font-size:11px}
+.app-shell .tutor-context{padding:var(--space-4);border-bottom:1px solid var(--rule-soft)}
+.app-shell .tutor-context .context-card{padding:var(--space-3);border:0;border-radius:10px;background:var(--accent-tint)}
+.app-shell .tutor-context p{margin-top:var(--space-3);color:var(--ink-2);font:400 12px/1.55 "DM Sans",sans-serif}
+.app-shell .reopen-tutor{right:var(--space-4);bottom:var(--space-4);height:40px;padding:0 var(--space-4);border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);font:600 12px/1 "DM Sans",sans-serif}
+
+@media(max-width:760px){
+  .app-shell .topbar{height:56px;padding:0 var(--space-3);gap:var(--space-2);overflow-x:auto;scrollbar-width:none}
+  .app-shell .topbar::-webkit-scrollbar{display:none}
+  .app-shell .surface-next-chip,.app-shell .topbar .breadcrumbs span,.app-shell .topbar .breadcrumbs b,.app-shell .topbar .breadcrumbs svg{display:none}
+  .app-shell .topbar .view-switch button{padding:0 var(--space-2);font-size:11px}
+  .app-shell .topbar .immersive-actions button{padding:0 var(--space-2);font-size:11px}
+  .app-shell .work-area{top:56px}
+  .app-shell .tutor-panel{top:auto;left:0;right:0;width:100%!important;max-width:100%;height:62vh;border-left:0;border-radius:14px 14px 0 0}
+  .app-shell.tutor-open .work-area{padding-right:0;padding-bottom:62vh}
+  .app-shell .canvas-tools-bar{padding:0 var(--space-2)}
 }
