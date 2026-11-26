@@ -161,22 +161,22 @@ body{background:var(--paper)}
 .app-shell.dark .topbar{background:linear-gradient(var(--paper) 84%,rgba(28,26,23,0))}
 .app-shell .topbar .breadcrumbs{order:-2;flex:none;gap:var(--space-2);color:var(--ink-2);font:500 13px/1.4 "DM Sans",system-ui,sans-serif}
 .app-shell .topbar .breadcrumbs b{color:var(--ink);font-weight:600}
-.app-shell .surface-next-chip{order:-1;display:inline-flex;align-items:center;gap:5px;flex:none;height:36px;padding:0 var(--space-2);border:0;border-radius:8px;background:transparent;color:var(--accent);font:600 11px/1 "DM Sans",sans-serif;cursor:pointer}
+.app-shell .surface-next-chip{order:-1;display:inline-flex;align-items:center;gap:5px;flex:none;height:44px;padding:0 var(--space-2);border:0;border-radius:8px;background:transparent;color:var(--accent);font:600 11px/1 "DM Sans",sans-serif;cursor:pointer}
 .app-shell .surface-next-chip span{color:var(--ink-3);font-weight:500}
 .app-shell .surface-next-chip b{font-weight:600}
 .app-shell .topbar .view-surface{order:0;display:flex;align-items:center;gap:var(--space-2);flex:none}
 .app-shell .topbar .view-switch{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1);border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
-.app-shell .topbar .view-switch button{height:34px;min-height:34px;gap:6px;padding:0 var(--space-3);border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .view-switch button{height:44px;min-height:44px;gap:6px;padding:0 var(--space-3);border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
 .app-shell .topbar .view-switch button:hover{background:var(--accent-tint);color:var(--accent)}
 .app-shell .topbar .view-switch button.current{background:var(--accent-tint);color:var(--accent)}
-.app-shell .topbar .tool-chip.toggle{height:34px;min-height:34px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .tool-chip.toggle{height:44px;min-height:44px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
 .app-shell .topbar .tool-chip.toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent)}
 .app-shell .topbar .immersive-actions{order:1;gap:var(--space-1);margin-left:auto}
-.app-shell .topbar .immersive-actions button{height:36px;min-height:36px;gap:6px;padding:0 var(--space-3);border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .topbar .immersive-actions button{height:44px;min-height:44px;gap:6px;padding:0 var(--space-3);border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
 .app-shell .topbar .immersive-actions button:hover{background:var(--accent-tint);color:var(--accent)}
 .app-shell .topbar .immersive-actions button.primary{background:var(--ink);color:var(--surface)}
 .app-shell .topbar .top-actions{order:2;gap:var(--space-1);padding-left:var(--space-3);border-left:1px solid var(--rule)}
-.app-shell .topbar .top-actions .icon-button{width:36px;height:36px;min-width:36px;min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
+.app-shell .topbar .top-actions .icon-button{width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
 .app-shell .topbar .top-actions .icon-button:hover,.app-shell .topbar .top-actions .icon-button[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent)}
 
 /* Work area and the canvas's single tool row. */
@@ -184,14 +184,27 @@ body{background:var(--paper)}
 /* The Today strip is a real flow sibling, so it reserves its own height. */
 .app-shell.tutor-open .work-area{padding-right:calc(var(--tutor-width,340px) + var(--space-4))}
 /* Next is a quiet navigation affordance, not a second header chip. */
-.app-shell > .surface-next-chip{position:fixed;z-index:45;left:var(--space-4);bottom:var(--space-4);display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--accent);font:600 12px/1 "DM Sans",sans-serif;box-shadow:var(--shadow);cursor:pointer}
+.app-shell > .surface-next-chip{position:fixed;z-index:45;left:var(--space-4);bottom:var(--space-4);display:inline-flex;align-items:center;gap:5px;height:44px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--accent);font:600 12px/1 "DM Sans",sans-serif;box-shadow:var(--shadow);cursor:pointer}
 .app-shell > .surface-next-chip b{font-weight:600}
+/* A study return is a navigation affordance, not a hidden surface tool. */
+.app-shell > .study-return-chip{bottom:calc(var(--space-4) + 44px);gap:8px}
+/* The object editor is a modal; it must paint above the fixed tutor panel. */
+.app-shell .canvas-editor-shade{z-index:60}
+/* The Today strip is a workspace sibling; keep its actions clear of the tutor panel. */
+.app-shell.tutor-open .daily-strip{margin-right:calc(var(--tutor-width,340px) + var(--space-4))}
+/* Navigation stays visible and de-emphasised in the empty-workspace intake. */
+.app-shell.one-drop-shell > .one-drop-nav{position:absolute;z-index:40;top:0;right:0;display:flex;gap:var(--space-1);padding:var(--space-3)}
+/* The next-surface chip must not sit on top of the open canvas tool palette.
+   The palette owns an explicit workspace state instead of a :has() descendant guess. */
+.app-shell.palette-open > .surface-next-chip,.app-shell.palette-open > .study-return-chip{display:none}
 .app-shell .canvas-tools-bar{height:56px;flex-basis:56px;gap:var(--space-2);padding:0 var(--space-4);border-bottom:1px solid var(--rule-soft);background:var(--paper)}
-.app-shell .canvas-tools-bar .canvas-board-button{height:36px;min-height:36px;padding:0 var(--space-2);color:var(--ink);font:600 13px/1 "DM Sans",sans-serif}
-.app-shell .canvas-tools-bar .button-soft,.app-shell .canvas-tools-bar .tool-chip{height:36px;min-height:36px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
+.app-shell .canvas-tools-bar .canvas-board-button{height:44px;min-height:44px;padding:0 var(--space-2);color:var(--ink);font:600 13px/1 "DM Sans",sans-serif}
+.app-shell .canvas-tools-bar .button-soft,.app-shell .canvas-tools-bar .tool-chip{height:44px;min-height:44px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink-2);font:600 12px/1 "DM Sans",sans-serif}
 .app-shell .canvas-tools-bar .button-soft:hover,.app-shell .canvas-tools-bar .tool-chip:hover{border-color:var(--accent);color:var(--accent)}
-.app-shell .canvas-tools-bar .icon-button{width:36px;height:36px;min-width:36px;min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
+.app-shell .canvas-tools-bar .icon-button{width:44px;height:44px;min-width:44px;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink-2)}
 .app-shell .canvas-tools-bar .icon-button:hover{background:var(--accent-tint);color:var(--accent)}
+/* The floating canvas-tools opener is chrome, so it keeps the same 44px contract. */
+.app-shell .open-tool-palette{width:44px;min-width:44px;height:44px;min-height:44px}
 .app-shell .canvas-tools-bar .canvas-egress,.app-shell .canvas-tools-bar .canvas-palm,.app-shell .canvas-tools-bar .canvas-analysis-meta{color:var(--ink-2);font:400 11px/1.4 "DM Sans",sans-serif;white-space:nowrap}
 .app-shell .surface-tools-wrap{position:relative;flex:none}
 .app-shell .surface-tools-button{gap:6px}
@@ -229,3 +242,14 @@ body{background:var(--paper)}
   .app-shell .app-nav button[data-deemphasised="true"]{opacity:.55}
   .app-shell .app-nav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 }
+
+
+/* Canvas save feedback: the legacy top-bar .saved channel is hidden in this
+   scheme, so conflict/save state must surface where the student is working. */
+.app-shell .canvas-studio{position:relative}
+.app-shell .canvas-save-notice{position:absolute;z-index:40;top:var(--space-2);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:min(680px,calc(100% - 2 * var(--space-4)));padding:var(--space-2) var(--space-3);border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);font:500 12px/1.45 "DM Sans",system-ui,sans-serif}
+.app-shell .canvas-save-notice span{flex:1;min-width:0}
+.app-shell .canvas-save-notice .button-primary,.app-shell .canvas-save-notice .button-soft{flex:none;height:34px;padding:0 var(--space-3);border-radius:8px;font-size:11px}
+.app-shell .canvas-save-notice .button-primary{background:#9a3f3f;border-color:#9a3f3f;color:#fff}
+.app-shell .canvas-save-notice .icon-button{flex:none;width:28px;height:28px}
+.app-shell.dark .canvas-save-notice .button-primary{background:#d98b7d;border-color:#d98b7d;color:#1c1a17}

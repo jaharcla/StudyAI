@@ -42,7 +42,7 @@ type Board = { id: string; name: string; revision: number };
 type PersistedBoard = { id: string; course_id: string; lesson_id: string; revision: number; document: string };
 type ExampleSession = { exampleId: string; states: CompiledExampleState[]; player: PlayerState; mode: "replay" | "editing" };
 type AnalysisTelemetry = { totalMs: number; imageEgress: boolean; usage: Array<{ provider: string; calls: number; promptTokens: number; completionTokens: number; costUsd: number }> };
-type Props = { courseId: string; lessonId: string; theme: "light" | "dark"; onStatus: (status: string) => void; onOpenNote: (id: string) => void; onOpenDocument: (id: string, title: string) => void; onSummary: (summary: { objectCount: number; objectTypes: Record<string, number> }) => void; onSelectedObject?: (object: { id: string; name: string } | null) => void; preferredBoardId?: string; onBoardState?: (state: { id: string; revision: number; saved: boolean }) => void; activityMode?: boolean; focusCitation?: { ref: string; key: number }; surfaceTools?: ReactNode };
+type Props = { courseId: string; lessonId: string; theme: "light" | "dark"; onStatus: (status: string) => void; onOpenNote: (id: string) => void; onOpenDocument: (id: string, title: string) => void; onSummary: (summary: { objectCount: number; objectTypes: Record<string, number> }) => void; onSelectedObject?: (object: { id: string; name: string } | null) => void; preferredBoardId?: string; onBoardState?: (state: { id: string; revision: number; saved: boolean }) => void; activityMode?: boolean; focusCitation?: { ref: string; key: number }; surfaceTools?: ReactNode; onPaletteOpenChange?: (open: boolean) => void };
 
 /** Student-facing field names for a proposed edit; never expose serialized object fields. */
 function readableChangeFields(before: ScientificObject, after: ScientificObject): string {
@@ -53,6 +53,20 @@ function readableChangeFields(before: ScientificObject, after: ScientificObject)
     .filter((key) => !internal.has(key) && JSON.stringify(left[key]) !== JSON.stringify(right[key]));
   if (!changed.length) return "review the requested change";
   return changed.map((key) => key.replace(/([a-z])([A-Z])/g, " $1").replace(/^./, (value) => value.toUpperCase())).join(", ");
+}
+
+type CanvasWrite = { intent: "canvas_save" | "tutor_proposal" | "quickdraw_proposal" | "object_proposal" | "artifact_proposal" | "physics_correction" | "activity_change"; source: "student" | "tutor" | "analyzer" | "activity" };
+const CANVAS_SAVE: CanvasWrite = { intent: "canvas_save", source: "student" };
+
+/** A stable, explicit action id: the same approved action cannot execute twice. */
+function canvasActionId(boardId: string, revision: number, write: CanvasWrite, document: CanvasDocument): string {
+  let hash = 2166136261;
+  const value = stableJson(document);
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${write.intent}:${boardId}:${revision}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 const approveCanvasProposalAtRevision = approveCanvasProposal as unknown as (source: Store, activeBoardId: string, proposal: ShapeProposal, editor?: Editor, currentRevision?: number) => { changedId: string };
@@ -133,7 +147,7 @@ function latexFromAnalysis(analysis: CanvasAnalysisResult): string {
   return text.trim().slice(0, 500) || "\\text{unread handwriting}";
 }
 
-export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, onOpenDocument, onSummary, onSelectedObject, preferredBoardId, onBoardState, activityMode = false, focusCitation, surfaceTools }: Props) {
+export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, onOpenDocument, onSummary, onSelectedObject, preferredBoardId, onBoardState, activityMode = false, focusCitation, surfaceTools, onPaletteOpenChange }: Props) {
   const quickdrawRef = useRef<QuickdrawRef>(null);
   const editorRef = useRef<Editor | null>(null);
   const editorListeners = useRef<Array<() => void>>([]);
@@ -146,6 +160,11 @@ export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, 
   const saveTimer = useRef<number | undefined>(undefined);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const revisions = useRef(new Map<string, number>());
+  // A conflict invalidates the queued write that caused it. Defer subsequent
+  // writes until the current revision is known so they don't replay a stale id.
+  const conflictedBoards = useRef(new Set<string>());
+  const [saveNotice, setSaveNotice] = useState("");
+  const [saveConflict, setSaveConflict] = useState(false);
   const skipQuickdrawSave = useRef<unknown>(undefined);
   // Guards the documented Store.update smoothing write so its own diff cannot recurse.
   const pressureSmoothing = useRef(false);
@@ -180,6 +199,8 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const [boardMenu, setBoardMenu] = useState(false);
   const [boardFileOpen, setBoardFileOpen] = useState(false);
   const [surfaceToolsOpen, setSurfaceToolsOpen] = useState(false);
+  const surfaceToolsWrap = useRef<HTMLDivElement>(null);
+  const surfaceToolsOpener = useRef<HTMLButtonElement>(null);
   const [objectsPanelOpen, setObjectsPanelOpen] = useState(false);
   const [bulkSelection, setBulkSelection] = useState<string[]>([]);
   const [proposal, setProposal] = useState<CanvasProposal>();
@@ -200,12 +221,40 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const [selectedShapeIds, setSelectedShapeIds] = useState<string[]>([]);
   const [canvasAnalysis, setCanvasAnalysis] = useState<CanvasAnalysisResult>();
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [checkBusy, setCheckBusy] = useState(false);
   const [analysisTelemetry, setAnalysisTelemetry] = useState<AnalysisTelemetry>();
   const [allowImageEgress, setAllowImageEgress] = useState(() => { try { return localStorage.getItem("studyai.canvas.imageEgress") !== "off"; } catch { return true; } });
   const [proposalBusy, setProposalBusy] = useState(false);
   const names = useMemo(() => displayNames(document.objects), [document.objects]);
   // Activity mode hides the palette; leaving it does not reopen unasked chrome.
   useEffect(() => { if (activityMode) setToolOpen(false); }, [activityMode]);
+  // The shell owns one explicit palette-open flag, so next-chip visibility never
+  // depends on a :has() guess about this component's descendant markup.
+  useEffect(() => { onPaletteOpenChange?.(toolOpen && !activityMode); }, [toolOpen, activityMode, onPaletteOpenChange]);
+  useEffect(() => () => onPaletteOpenChange?.(false), [onPaletteOpenChange]);
+  // The surface-tools disclosure closes on outside pointer-down and on Escape.
+  // Escape restores focus to its opener; activating a tool closes without moving
+  // focus to an arbitrary element, so the resulting dialog can take focus itself.
+  useEffect(() => {
+    if (!surfaceToolsOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (surfaceToolsWrap.current && !surfaceToolsWrap.current.contains(event.target as Node)) setSurfaceToolsOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setSurfaceToolsOpen(false);
+      const opener = surfaceToolsOpener.current;
+      if (opener?.isConnected) opener.focus();
+      else (boardElement.current?.querySelector<HTMLElement>(".open-tool-palette") ?? boardElement.current)?.focus();
+    };
+    window.document.addEventListener("pointerdown", onPointerDown);
+    window.document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.document.removeEventListener("pointerdown", onPointerDown);
+      window.document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [surfaceToolsOpen]);
   // Step descriptors are view state, not persisted board data; a board switch drops the rail.
   useEffect(() => { setExampleSession(undefined); }, [activeBoard?.id]);
   useAgentContext({ description: "StudyAI active scientific canvas objects", value: { boardId: activeBoard?.id ?? "", courseId, lessonId, objects: loading ? [] : document.objects.map((object) => ({ ...(object.kind === "equation" && object.mathWorkspace ? { ...object, mathWorkspace: tutorMathWorkspace(object.mathWorkspace) } : object), displayName: names.get(object.id) ?? objectName(object) })), freehand: "Uninterpreted Quickdraw snapshot" } });
@@ -414,15 +463,33 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     editorRef.current = null;
   }, []);
 
-  const postDocument = useCallback((board: Board, next: CanvasDocument) => {
+  const postDocument = useCallback((board: Board, next: CanvasDocument, write: CanvasWrite = CANVAS_SAVE) => {
     const job = saveQueue.current.then(async () => {
       const expectedRevision = revisions.current.get(board.id) ?? board.revision;
+      if (conflictedBoards.current.has(board.id)) return false;
       try {
-        const response = await fetch(`${API}/canvases`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: board.id, courseId, lessonId, name: board.name, expectedRevision, document: next }) });
+        const response = await fetch(`${API}/canvases`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+          id: board.id, courseId, lessonId, name: board.name, expectedRevision, document: next,
+          actionId: canvasActionId(board.id, expectedRevision, write, next), intent: write.intent, source: write.source,
+        }) });
         if (response.status === 409) {
-          if (boardRef.current?.id === board.id) { onStatus("Canvas changed elsewhere. Reload the board before saving."); onBoardState?.({ id: board.id, revision: expectedRevision, saved: false }); }
+          // Another tab won. Never replay the rejected revision. Stop auto-saving
+          // this board so we cannot silently overwrite that tab's work, and give
+          // the student two explicit, visible choices.
+          conflictedBoards.current.add(board.id);
+          setSaveConflict(true);
+          const conflict = await response.json().catch(() => ({})) as { currentRevision?: number };
+          const currentRevision = typeof conflict.currentRevision === "number" && Number.isSafeInteger(conflict.currentRevision) && conflict.currentRevision >= 0 ? conflict.currentRevision : expectedRevision;
+          revisions.current.set(board.id, currentRevision);
+          const message = "Canvas changed elsewhere. Your latest drawing is safe here but not saved. Reload the board or save your version instead.";
+          if (boardRef.current?.id === board.id) {
+            setSaveNotice(message);
+            onStatus(message);
+          }
+          onBoardState?.({ id: board.id, revision: currentRevision, saved: false });
           return false;
         }
+        if (conflictedBoards.current.has(board.id)) return false;
         if (!response.ok) throw new Error("save failed");
         const result = await response.json() as { revision?: number };
         if (!Number.isInteger(result.revision) || result.revision! < expectedRevision) throw new Error("Canvas save returned an invalid revision.");
@@ -434,10 +501,11 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
           boardRef.current = { ...boardRef.current, revision: result.revision! };
           onBoardState?.({ id: board.id, revision: result.revision!, saved: stableJson(documentRef.current) === stableJson(next) });
           onStatus("All changes saved");
+          setSaveNotice("");
         }
         return true;
       } catch {
-        if (boardRef.current?.id === board.id) { onStatus("Canvas save unavailable"); onBoardState?.({ id: board.id, revision: expectedRevision, saved: false }); }
+        if (boardRef.current?.id === board.id) { onStatus("Canvas save unavailable"); onBoardState?.({ id: board.id, revision: expectedRevision, saved: false }); setSaveNotice("Canvas save unavailable. Your drawing stays in this tab."); }
         return false;
       }
     });
@@ -452,9 +520,12 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     setDocument(next);
     if (!board) return;
     onBoardState?.({ id: board.id, revision: revisions.current.get(board.id) ?? board.revision, saved: false });
-    onStatus("Saving…");
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => void postDocument(board, next), 400);
+    if (!conflictedBoards.current.has(board.id)) {
+      onStatus("Saving…");
+      setSaveNotice("");
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => void postDocument(board, next), 400);
+    }
   }, [onBoardState, onStatus, postDocument]);
 
   useEffect(() => {
@@ -533,6 +604,27 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     } finally { setAnalysisBusy(false); }
   }, [allowImageEgress, analysisBusy, courseId, currentDocument, lessonId, loading, onStatus, proposalBusy, readAuthoritativeBoard, saveNow, selectedId, selectedShapeIds]);
 
+  // An explicit, student-triggered check. No drawing edit changes mastery by itself;
+  // the server re-runs the deterministic analyzer on the saved board revision.
+  const checkDiagram = useCallback(async () => {
+    const board = boardRef.current;
+    if (!board || loading || checkBusy || proposalBusy) return;
+    setCheckBusy(true);
+    try {
+      if (!await saveNow()) { onStatus("Save the board before checking the diagram."); return; }
+      const authoritative = await readAuthoritativeBoard(board);
+      const response = await fetch(`${API}/study/canvas-check`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ courseId, lessonId, boardId: board.id, expectedRevision: authoritative.revision }),
+      });
+      const body = await response.json() as { status?: string; error?: string; feedback?: string; concept?: string; nextPractice?: string };
+      if (!response.ok) { onStatus(body.error ?? "The diagram check is unavailable."); return; }
+      if (body.status === "recorded" || body.status === "duplicate") onStatus(`${body.concept}: ${body.feedback} ${body.nextPractice ?? ""}`.trim());
+      else onStatus(body.feedback ?? "No issue to check on this board.");
+    } catch (error) { onStatus(error instanceof Error ? error.message : "The diagram check is unavailable."); }
+    finally { setCheckBusy(false); }
+  }, [checkBusy, courseId, lessonId, loading, onStatus, proposalBusy, readAuthoritativeBoard, saveNow]);
+
   const applyTutorProposal = useCallback(async () => {
     const board = boardRef.current;
     const pending = proposal;
@@ -547,7 +639,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       const objects = await applyCanvasProposal(context, pending);
       const next = resolveScene({ ...base, objects });
       if (stableJson(currentDocument()) !== stableJson(base)) throw new Error("The board changed while the proposal was being checked.");
-      if (!await postDocument({ ...board, revision: authoritative.revision }, next)) return;
+      if (!await postDocument({ ...board, revision: authoritative.revision }, next, { intent: "tutor_proposal", source: "tutor" })) return;
       if (sequence !== loadSequence.current || boardRef.current?.id !== board.id || stableJson(currentDocument()) !== stableJson(base)) throw new Error("The active board changed before the approved edit could be shown.");
       objectHistory.current.undo.push(base); objectHistory.current.redo = [];
       documentRef.current = next;
@@ -576,7 +668,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       const changesBoard = pending.actions.some((action) => action.kind !== "selectShapes");
       if (changesBoard) {
         if (stableJson(currentDocument()) !== stableJson(base)) throw new Error("The board changed while the proposal was being checked.");
-        if (!await postDocument({ ...board, revision: authoritative.revision }, next)) return;
+        if (!await postDocument({ ...board, revision: authoritative.revision }, next, { intent: "quickdraw_proposal", source: "tutor" })) return;
       }
       const editor = editorRef.current;
       if (!editor || boardRef.current?.id !== board.id || sequence !== loadSequence.current || stableJson(currentDocument()) !== stableJson(base)) throw new Error("The active board changed before the proposal could be applied.");
@@ -602,7 +694,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       const context = { boardId: board.id, courseId, lessonId, objects: base.objects, revision: authoritative.revision };
       const objects = applyCanvasObjectProposal(context, pending);
       const next = resolveScene({ ...base, objects });
-      if (!await postDocument({ ...board, revision: authoritative.revision }, next)) return;
+      if (!await postDocument({ ...board, revision: authoritative.revision }, next, { intent: "object_proposal", source: "tutor" })) return;
       if (sequence !== loadSequence.current || boardRef.current?.id !== board.id || stableJson(currentDocument()) !== stableJson(base)) throw new Error("The active board changed before the approved object could be shown.");
       objectHistory.current.undo.push(base); objectHistory.current.redo = [];
       documentRef.current = next;
@@ -630,7 +722,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       const objects = applyArtifactBriefProposal(context, pending);
       const next = resolveScene({ ...base, objects });
       if (stableJson(currentDocument()) !== stableJson(base)) throw new Error("The board changed while the artifact was being checked.");
-      if (!await postDocument({ ...board, revision: authoritative.revision }, next)) return;
+      if (!await postDocument({ ...board, revision: authoritative.revision }, next, { intent: "artifact_proposal", source: "tutor" })) return;
       if (sequence !== loadSequence.current || boardRef.current?.id !== board.id || stableJson(currentDocument()) !== stableJson(base)) throw new Error("The active board changed before the artifact could be shown.");
       objectHistory.current.undo.push(base); objectHistory.current.redo = [];
       documentRef.current = next; setDocument(next); setCanvasAnalysis(undefined);
@@ -701,6 +793,9 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const loadBoard = useCallback(async (board: Board) => {
     const sequence = ++loadSequence.current;
     window.clearTimeout(saveTimer.current);
+    conflictedBoards.current.delete(board.id);
+    setSaveConflict(false);
+    setSaveNotice("");
     cleanupEditor();
     setLoading(true);
     setActiveBoard(board);
@@ -1034,6 +1129,28 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     } catch { onStatus("Could not create a board"); }
   }, [boards.length, courseId, lessonId, loadBoard, onStatus, saveNow]);
 
+  const reloadAfterConflict = useCallback(async () => {
+    const board = boardRef.current;
+    if (!board) return;
+    const response = await fetch(`${API}/canvases/${encodeURIComponent(board.id)}?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lessonId)}`).catch(() => null);
+    const row = response?.ok ? await response.json() as PersistedBoard : null;
+    conflictedBoards.current.delete(board.id);
+    setSaveConflict(false);
+    setSaveNotice("");
+    await loadBoard({ ...board, revision: row && Number.isInteger(row.revision) ? row.revision : board.revision });
+    onStatus("Board reloaded from the latest saved version");
+  }, [courseId, lessonId, loadBoard, onStatus]);
+
+  const overwriteAfterConflict = useCallback(async () => {
+    const board = boardRef.current;
+    if (!board) return;
+    conflictedBoards.current.delete(board.id);
+    setSaveConflict(false);
+    setSaveNotice("");
+    const ok = await postDocument(board, currentDocument());
+    if (ok) onStatus("Your version was saved over the other tab's changes");
+  }, [currentDocument, onStatus, postDocument]);
+
   const changeBoard = useCallback(async (id: string) => {
     const board = boards.find((item) => item.id === id);
     if (!board || board.id === activeBoard?.id) return;
@@ -1081,8 +1198,16 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const highlightIds = focusedId ? new Set([focusedId]) : exampleState ? new Set(exampleState.highlightIds) : undefined;
 
   return <div className="canvas-studio">
+    {saveNotice && <div className="canvas-save-notice" role="status" aria-live="polite" data-testid="canvas-save-notice">
+      <span>{saveNotice}</span>
+      {saveConflict && <>
+        <button type="button" className="button-primary" data-testid="reload-board" onClick={() => void reloadAfterConflict()}>Reload board</button>
+        <button type="button" className="button-soft" data-testid="overwrite-board" onClick={() => void overwriteAfterConflict()}>Save my version</button>
+      </>}
+      <button type="button" className="icon-button" aria-label="Dismiss save status" onClick={() => setSaveNotice("")}><X size={14} /></button>
+    </div>}
     {canvasAnalysis && <CanvasAnalysisTutorContext analysis={canvasAnalysis} />}
-    {proposal && <section className="canvas-proposal" role="region" aria-label="Tutor canvas proposal"><strong>Review board edit</strong><p data-testid="tutor-proposal-summary">Change to {objectName(proposal.before)}: {readableChangeFields(proposal.before, proposal.after)}. {proposal.reason}</p><button className="button-primary" disabled={proposalBusy} onClick={() => void applyTutorProposal()}>{proposalBusy ? "Saving approved edit…" : "Apply tutor edit"}</button><button className="button-soft" disabled={proposalBusy} onClick={() => setProposal(undefined)}>Dismiss proposal</button></section>}
+    {proposal && <section className="canvas-proposal" role="region" aria-label="Tutor canvas proposal"><strong>Review board edit</strong><p data-testid="tutor-proposal-summary">Change to {objectName(proposal.before)}: {readableChangeFields(proposal.before, proposal.after)}.{objectName(proposal.after) !== objectName(proposal.before) ? ` Name: ${objectName(proposal.after)}.` : ""} {proposal.reason}</p><button className="button-primary" disabled={proposalBusy} onClick={() => void applyTutorProposal()}>{proposalBusy ? "Saving approved edit…" : "Apply tutor edit"}</button><button className="button-soft" disabled={proposalBusy} onClick={() => setProposal(undefined)}>Dismiss proposal</button></section>}
     {shapeProposal && <section className="canvas-proposal" role="region" aria-label="QuickDraw AI proposal"><strong>Review canvas proposal</strong><p data-testid="tutor-proposal-summary">{shapeProposal.description}</p><p>{shapeProposal.actions.length} board change{shapeProposal.actions.length === 1 ? "" : "s"} proposed. Nothing changes until you apply it.</p><button className="button-primary" disabled={proposalBusy} onClick={() => {
       if (shapeProposal.requiresConfirmation && !window.confirm("This proposal includes deletion or a large batch. Apply it to this board?")) return;
       void applyQuickdrawProposal();
@@ -1136,9 +1261,9 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
         {document.objects.length === 0 ? <p>No objects on this board</p> : document.objects.map((object) => <label key={object.id}><input type="checkbox" checked={bulkSelection.includes(object.id)} onChange={() => setBulkSelection((current) => current.includes(object.id) ? current.filter((id) => id !== object.id) : [...current, object.id])} />{names.get(object.id) ?? objectName(object)}</label>)}
         <button type="button" className="button-soft" data-testid="delete-selected-objects" disabled={!bulkSelection.length} onClick={() => { replaceObjects(document.objects.filter((object) => !bulkSelection.includes(object.id))); setBulkSelection([]); onStatus(`Deleted ${bulkSelection.length} object${bulkSelection.length === 1 ? "" : "s"}`); }}><Trash2 size={13} /> Delete selected ({bulkSelection.length})</button>
       </div>}
-      {surfaceTools && <div className="surface-tools-wrap">
-        <button type="button" className="tool-chip surface-tools-button" data-testid="surface-tools-menu" aria-expanded={surfaceToolsOpen} aria-label="More surface tools" onClick={() => setSurfaceToolsOpen((open) => !open)}><MoreHorizontal size={15} /> More</button>
-        {surfaceToolsOpen && <div className="surface-tools-menu" data-testid="surface-tools" role="group" aria-label="More surface tools">
+      {surfaceTools && <div className="surface-tools-wrap" ref={surfaceToolsWrap}>
+        <button type="button" className="tool-chip surface-tools-button" data-testid="surface-tools-menu" ref={surfaceToolsOpener} aria-expanded={surfaceToolsOpen} aria-label="More surface tools" onClick={() => setSurfaceToolsOpen((open) => !open)}><MoreHorizontal size={15} /> More</button>
+        {surfaceToolsOpen && <div className="surface-tools-menu" data-testid="surface-tools" role="group" aria-label="More surface tools" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) setSurfaceToolsOpen(false); }}>
           {surfaceTools}
           <span className="menu-heading">Board options</span>
           <label className="canvas-egress" title="When on, cropped ink images may be sent to the configured cloud OCR providers. When off, ink images stay on this device and text-only analysis continues."><input type="checkbox" checked={allowImageEgress} onChange={(event) => { const next = event.target.checked; setAllowImageEgress(next); try { localStorage.setItem("studyai.canvas.imageEgress", next ? "on" : "off"); } catch { /* storage unavailable */ } }} />Cloud ink OCR</label>
@@ -1149,6 +1274,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       {scienceMode && <span className="science-mode-status" role="status">{["vector", "force", "measurement", "relationship", "bond"].includes(scienceMode) ? "Drag to draw" : "Click to place"} {scienceMode} · Esc cancels</span>}
       {selectedId && <div className="science-selection-actions"><button className="button-soft" aria-label="Inspect selected object" onClick={() => setEditingId(selectedId)}>Inspect</button><button className="button-soft" aria-label="Send scientific object to back" onClick={() => { const object = document.objects.find((item) => item.id === selectedId)!; replaceObjects([object, ...document.objects.filter((item) => item.id !== selectedId)]); }}>Back</button><button className="button-soft" aria-label="Bring scientific object to front" onClick={() => { const object = document.objects.find((item) => item.id === selectedId)!; replaceObjects([...document.objects.filter((item) => item.id !== selectedId), object]); }}>Front</button><button className="button-soft" aria-label="Delete selected scientific object" onClick={() => { replaceObjects(document.objects.filter((item) => item.id !== selectedId)); setSelectedId(undefined); }}>Delete</button></div>}
       <div className="canvas-actions">
+        <button type="button" className="button-soft" data-testid="check-diagram" aria-label="Check diagram" disabled={!activeBoard || loading || checkBusy || proposalBusy} title="Check the current force diagram. Drawing never changes mastery; only this check does." onClick={() => void checkDiagram()}><ListChecks size={14} />{checkBusy ? "Checking…" : "Check diagram"}</button>
         <button className="button-soft" aria-label="Analyze board" disabled={!activeBoard || loading || analysisBusy || proposalBusy} title="Select freehand strokes to target their complete ink groups; otherwise the highest-scoring, spatially diverse groups are analyzed." onClick={() => void analyzeBoard()}><Atom size={14} />{analysisBusy ? "Analyzing…" : "Analyze board"}</button>
         <button className="button-soft" aria-label="Review canvas labels" aria-pressed={recognitionOpen} disabled={!activeBoard || loading} title="Teach selected ink a label, then accept, correct, or dismiss recognition candidates." onClick={() => void openRecognition()}><Tag size={14} />Labels</button>
         <button className="icon-button" title="Undo" aria-label="Undo canvas change" disabled={!undoState.canUndo} onClick={undo}><Undo2 size={15} /></button>
