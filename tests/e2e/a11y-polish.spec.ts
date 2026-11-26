@@ -83,6 +83,8 @@ test("keyboard-only shell traversal has visible focus, logical order and real hi
   expect(canvasActions.every((size) => size >= 44)).toBe(true);
 
   await expect(page.getByRole("button", { name: "Analyze board" })).toHaveCount(1);
+  const toolsOpener = page.getByRole("button", { name: "Open canvas tools", exact: true });
+  if (await toolsOpener.isVisible()) await toolsOpener.click();
   const toolNames = await page.locator(".palette-tool").evaluateAll((buttons) => buttons.map((button) => ({ labelled: button.getAttribute("aria-label") ?? button.lastElementChild?.textContent?.trim(), visible: button.lastElementChild?.textContent?.trim() })));
   expect(toolNames.length).toBeGreaterThan(5);
   expect(toolNames.every((tool) => tool.labelled === tool.visible)).toBe(true);
@@ -96,6 +98,8 @@ test("contrast-critical text clears 4.5:1 in light and dark themes", async ({ pa
   await expect(page.locator(".canvas-board")).toBeVisible();
 
   expect(await ratioOf(page.locator(".breadcrumbs > span").first())).toBeGreaterThanOrEqual(4.5);
+  const paletteOpener = page.getByRole("button", { name: "Open canvas tools", exact: true });
+  if (await paletteOpener.isVisible()) await paletteOpener.click();
   expect(await ratioOf(page.locator(".palette-tool-icon > span").first())).toBeGreaterThanOrEqual(4.5);
   await page.getByTitle("Toggle courses").click();
   expect(await ratioOf(page.locator(".tree-sub").last())).toBeGreaterThanOrEqual(4.5);
@@ -134,6 +138,8 @@ test("dialogs are labelled, trap focus, dismiss with Escape and restore focus", 
   await page.keyboard.press("Escape");
   await expect(notes).toHaveCount(0);
 
+  const chemistryOpener = page.getByRole("button", { name: "Open canvas tools", exact: true });
+  if (await chemistryOpener.isVisible()) await chemistryOpener.click();
   await page.getByRole("button", { name: "Chemistry", exact: true }).click();
   const science = page.getByRole("dialog", { name: "Scientific tools" });
   await expect(science).toHaveAttribute("aria-modal", "true");
@@ -156,6 +162,8 @@ test("canvas narration controls stay clear of the floating toolbar", async ({ pa
 
   const narration = page.getByTestId("narration-open");
   await expect(narration).toBeDisabled();
+  const forceOpener = page.getByRole("button", { name: "Open canvas tools", exact: true });
+  if (await forceOpener.isVisible()) await forceOpener.click();
   await page.getByRole("button", { name: "Force", exact: true }).click();
   const board = (await page.locator(".canvas-board").boundingBox())!;
   await page.mouse.move(board.x + board.width / 2, board.y + board.height / 2);

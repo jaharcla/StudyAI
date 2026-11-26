@@ -167,7 +167,7 @@ export function CanvasStudio({ courseId, lessonId, theme, onStatus, onOpenNote, 
   const [activeBoard, setActiveBoard] = useState<Board | null>(null);
   const [document, setDocument] = useState<CanvasDocument>(emptyCanvasDocument());
   const [loading, setLoading] = useState(true);
-  const [toolOpen, setToolOpen] = useState(true);
+  const [toolOpen, setToolOpen] = useState(false);
   const [toolSearch, setToolSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
   const [focusedId, setFocusedId] = useState<string>();
@@ -204,7 +204,8 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const [allowImageEgress, setAllowImageEgress] = useState(() => { try { return localStorage.getItem("studyai.canvas.imageEgress") !== "off"; } catch { return true; } });
   const [proposalBusy, setProposalBusy] = useState(false);
   const names = useMemo(() => displayNames(document.objects), [document.objects]);
-  useEffect(() => setToolOpen(!activityMode), [activityMode]);
+  // Activity mode hides the palette; leaving it does not reopen unasked chrome.
+  useEffect(() => { if (activityMode) setToolOpen(false); }, [activityMode]);
   // Step descriptors are view state, not persisted board data; a board switch drops the rail.
   useEffect(() => { setExampleSession(undefined); }, [activeBoard?.id]);
   useAgentContext({ description: "StudyAI active scientific canvas objects", value: { boardId: activeBoard?.id ?? "", courseId, lessonId, objects: loading ? [] : document.objects.map((object) => ({ ...(object.kind === "equation" && object.mathWorkspace ? { ...object, mathWorkspace: tutorMathWorkspace(object.mathWorkspace) } : object), displayName: names.get(object.id) ?? objectName(object) })), freehand: "Uninterpreted Quickdraw snapshot" } });
@@ -1258,7 +1259,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       </div>
       {!loading && document.objects.length === 0 && !exampleState && <div className="canvas-empty-state" data-testid="canvas-empty-state">
         <span>START HERE</span><p>Draw on the board or add a scientific object.</p>
-        <button type="button" className="button-soft" onClick={() => setToolOpen(true)}>Open canvas tools</button>
+        <button type="button" className="button-soft" aria-label="Browse canvas tools" onClick={() => setToolOpen(true)}>Browse canvas tools</button>
       </div>}
     </div>
     {selectedObject && <ObjectEditor object={selectedObject} objects={document.objects} onChange={(next) => updateObject(selectedObject.id, next)} onClose={() => setEditingId(undefined)} onOpenNote={onOpenNote} onCreateLinkedGraph={() => createLinkedGraph(selectedObject.id)} onRegisterCard={async (front, back, conceptId) => {

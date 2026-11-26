@@ -30,6 +30,20 @@ function ModeSurfaceLoading() {
   return <div className="mode-surface-loading" data-testid="mode-surface-loading" role="status">Loading surface…</div>;
 }
 
+// One compact shell breakpoint owns where app destinations live: top bar or bottom bar.
+function useCompactShell() {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 760px)").matches);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 760px)");
+    const update = () => setCompact(query.matches);
+    query.addEventListener("change", update);
+    update();
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return compact;
+}
+
 
 import { API, CREDITS_API } from "./api";
 import { Streamdown, defaultRemarkPlugins, defaultRehypePlugins } from "streamdown";
@@ -95,6 +109,7 @@ function Workspace() {
   const [lessonError, setLessonError] = useState("");
   const lessonTitle = humanizeLessonTitle(lessons.find((item) => item.id === lessonId)?.title ?? "");
   const [view, setView] = useState<View>("Canvas");
+  const compact = useCompactShell();
   const [mode, setMode] = useState<"canvas" | "home" | "today" | "study" | "studio" | "concepts">("canvas");
   const [studyReturn, setStudyReturn] = useState(false);
   const [sidebar, setSidebar] = useState(false);
@@ -660,18 +675,17 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     <main className="main-area">
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button" onClick={() => setSidebar(!sidebar)} title="Toggle courses"><Menu size={17} /></button><span>{course.title || "Study workspace"}</span>{lessonTitle && <><ChevronRight size={14} /><b>{lessonTitle}</b></>}</div>
-        <div className="view-surface" data-testid="canvas-tool-surface">
-          <div className="view-switch">{(["Canvas", "Lecture", "Split"] as View[]).map((item) => <button key={item} className={view === item ? "current" : ""} onClick={() => setView(item)}>{item === "Canvas" ? <Layers size={14} /> : item === "Lecture" ? <BookOpen size={14} /> : <PanelRightOpen size={14} />}{item}</button>)}</div>
-          <button className="tool-chip toggle" data-testid="notes-toggle" aria-pressed={noteOpen} disabled={!course.id || !lessonId} onClick={() => setNoteOpen(!noteOpen)}><FileText size={14} /> Notes</button>
+        <div className="view-surface" data-testid="canvas-tool-surface" role="group" aria-label="Canvas view and notes">
+          <div className="view-switch" role="group" aria-label="Canvas view">{(["Canvas", "Lecture", "Split"] as View[]).map((item) => <button key={item} className={view === item ? "current" : ""} onClick={() => setView(item)}>{item === "Canvas" ? <Layers size={14} /> : item === "Lecture" ? <BookOpen size={14} /> : <PanelRightOpen size={14} />}<span className="view-label">{item}</span></button>)}</div>
+          <button className="tool-chip toggle" data-testid="notes-toggle" aria-label="Notes" aria-pressed={noteOpen} disabled={!course.id || !lessonId} onClick={() => setNoteOpen(!noteOpen)}><FileText size={14} /><span className="view-label">Notes</span></button>
         </div>
-        <div className="immersive-actions">
-          <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setView("Canvas"); }} title="Open canvas workspace"><Layers size={15} /> Canvas</button>
+        {!compact && <div className="immersive-actions" role="group" aria-label="App destinations">
+          <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setView("Canvas"); }} title="Open canvas workspace"><Layers size={15} /></button>
           <button className={mode === "study" ? "primary" : ""} data-testid="open-study" data-deemphasised={!surfaceHasWork.study} disabled={!course.id || !lessonId} onClick={() => setMode("study")} title="Open quizzes and flashcards"><Brain size={15} /> Study</button>
           <button className={mode === "studio" ? "primary" : ""} data-testid="open-studio" data-deemphasised={!surfaceHasWork.studio} disabled={!course.id || !lessonId} onClick={() => setMode("studio")} title="Open StudyAI Studio"><Sparkles size={15} /> Studio</button>
           <button className={mode === "concepts" ? "primary" : ""} data-testid="open-concept-graph" data-deemphasised={!surfaceHasWork.concepts} disabled={!course.id} onClick={() => setMode("concepts")} title="Open course concept graph"><Network size={15} /> Concepts</button>
-        </div>
-        <button type="button" className="surface-next-chip" data-testid="surface-next" data-target={nextSurface} title={`Next: ${surfaceLabels[nextSurface]}`} onClick={() => setMode(nextSurface)}><span>Next</span><b>{surfaceLabels[nextSurface]}</b><ChevronRight size={13} /></button>
-        <div className="top-actions"><span className="saved"><span />{status}</span><button className="icon-button" data-testid="tutor-toggle" aria-pressed={tutor} onClick={() => setTutor(!tutor)} title="Toggle study tutor"><Sparkles size={15} /></button><button className="icon-button" onClick={() => setDark(!dark)} title="Toggle theme">{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button" onClick={() => setHelpOpen(true)} title="Help"><CircleHelp size={17} /></button><button className="icon-button" onClick={() => setSettings(true)} title="Settings"><Settings2 size={17} /></button></div>
+        </div>}
+        <div className="top-actions"><span className="saved"><span />{status}</span><button className="icon-button" data-testid="tutor-toggle" aria-pressed={tutor} onClick={() => setTutor(!tutor)} title="Toggle study tutor"><Sparkles size={15} /></button><button className="icon-button" onClick={() => setDark(!dark)} title="Toggle theme">{dark ? <Sun size={17} /> : <Moon size={17} />}</button>{!compact && <><button className="icon-button" onClick={() => setHelpOpen(true)} title="Help"><CircleHelp size={17} /></button><button className="icon-button" onClick={() => setSettings(true)} title="Settings"><Settings2 size={17} /></button></>}</div>
       </header>
       {course.id && lessonId && mode === "canvas" && coach.prompts.length > 0 && <TodayStrip prompts={coach.prompts} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenToday={() => setMode("today")} />}
       <section className="lesson-header"><div><div className="eyebrow"><span className="eyebrow-icon"><Atom size={14} /></span>{course.title || "COURSE"}</div><h1>{lessonTitle || (course.id ? "Choose a lesson" : "Create a course")}</h1><select aria-label="Active lesson" tabIndex={-1} value={lessonId} disabled={!lessons.length} onChange={(event) => changeLesson(event.target.value)}>{lessons.map((item) => <option key={item.id} value={item.id}>{humanizeLessonTitle(item.title)}</option>)}</select><p>{lessonTitle ? `Study materials, notes, and canvas for ${lessonTitle}.` : lessonError || "Select or create a lesson to start studying."}</p></div><button className="button-soft" tabIndex={-1} disabled={!course.id || !lessonId} onClick={() => setMode("study")}><Brain size={15} /> Study this lesson</button></section>
@@ -681,6 +695,13 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
 
       </div>
     </main>
+    <button type="button" className="surface-next-chip" data-testid="surface-next" data-target={nextSurface} title={`Next: ${surfaceLabels[nextSurface]}`} onClick={() => setMode(nextSurface)}><span>Next</span><b>{surfaceLabels[nextSurface]}</b><ChevronRight size={13} /></button>
+    {compact && <nav className="app-nav" data-testid="app-nav" aria-label="App destinations">
+      <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setView("Canvas"); }} title="Open canvas workspace"><Layers size={18} /><span>Workspace</span></button>
+      <button className={mode === "study" ? "primary" : ""} data-testid="open-study" data-deemphasised={!surfaceHasWork.study} disabled={!course.id || !lessonId} onClick={() => setMode("study")} title="Open quizzes and flashcards"><Brain size={18} /><span>Study</span></button>
+      <button className={mode === "studio" ? "primary" : ""} data-testid="open-studio" data-deemphasised={!surfaceHasWork.studio} disabled={!course.id || !lessonId} onClick={() => setMode("studio")} title="Open StudyAI Studio"><Sparkles size={18} /><span>Studio</span></button>
+      <button className={mode === "concepts" ? "primary" : ""} data-testid="open-concept-graph" data-deemphasised={!surfaceHasWork.concepts} disabled={!course.id} onClick={() => setMode("concepts")} title="Open course concept graph"><Network size={18} /><span>Concepts</span></button>
+    </nav>}
     {tutor && <><div className="resize-handle" role="separator" aria-label="Resize tutor panel" aria-orientation="vertical" aria-valuemin={300} aria-valuemax={520} aria-valuenow={tutorWidth} aria-valuetext={`${tutorWidth} pixels`} tabIndex={0} onKeyDown={(event) => {
       if (event.key === "ArrowLeft") { event.preventDefault(); setTutorWidth((width) => Math.min(520, width + 20)); }
       else if (event.key === "ArrowRight") { event.preventDefault(); setTutorWidth((width) => Math.max(300, width - 20)); }

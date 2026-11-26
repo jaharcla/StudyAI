@@ -121,6 +121,7 @@ export function useCoach(context: CoachContext, onPrepare: CoachPreparation): { 
     h("div", { className: "coach-copy" },
       top
         ? h("div", { "aria-live": "polite" },
+            h("span", { className: "coach-reference" }, "Recommended in Today"),
             top.plan ? h("p", { className: "coach-plan", "data-testid": "coach-plan" }, `Plan ${top.plan.day}, step ${top.plan.step} of ${top.plan.total}`) : null,
             h("p", { className: "coach-reason", "data-testid": "coach-reason" }, top.reason),
             h("p", { className: "coach-preview", "data-testid": "coach-preview" }, top.preview))
@@ -131,8 +132,8 @@ export function useCoach(context: CoachContext, onPrepare: CoachPreparation): { 
   if (top) {
     children.push(h("button", {
       type: "button", className: "coach-continue", "data-testid": "coach-continue",
-      disabled: busy, onClick: () => void activate(top),
-    }, "Continue", h(ArrowRight, { size: 14, "aria-hidden": true })));
+      title: "Open the step recommended in Today", disabled: busy, onClick: () => void activate(top),
+    }, "Open step", h(ArrowRight, { size: 14, "aria-hidden": true })));
   }
   if (secondary.length > 0) {
     children.push(h("button", {

@@ -1,12 +1,13 @@
 /* One Coach surface: its ranked next step now lives inside the Study tutor panel.
    Operate-mode craft: contrast, real depth, generous groups, designed states, reduced motion. */
 .coach-dock {
-  --coach-ink: #232b36;
-  --coach-body: #4c5665;
-  --coach-muted: #5c6675;
-  --coach-line: #d9dee6;
-  --coach-accent: #8a4f31;
-  --coach-accent-hover: #74412a;
+  /* Coach reuses the shell tokens; dark mode is inherited, not redefined. */
+  --coach-ink: var(--ink);
+  --coach-body: var(--ink-2);
+  --coach-muted: var(--ink-3);
+  --coach-line: var(--rule);
+  --coach-accent: var(--accent);
+  --coach-accent-hover: var(--accent-hover);
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
@@ -18,7 +19,7 @@
   min-height: 68px;
   padding: 10px 12px;
   border-top: 1px solid var(--coach-line);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--coach-ink);
   font: 12px/1.45 'DM Sans', Arial, sans-serif;
 }
@@ -29,7 +30,7 @@
   flex: 0 0 32px;
   height: 32px;
   border-radius: 8px;
-  background: #f2e8e2;
+  background: var(--accent-tint);
   color: var(--coach-accent);
 }
 
@@ -59,6 +60,8 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+/* The strip owns Continue; this is a quiet reference back to that recommendation. */
+.coach-reference { display: block; color: var(--coach-muted); font-size: 11px; font-weight: 600; }
 .coach-continue {
   display: inline-flex;
   align-items: center;
@@ -66,13 +69,13 @@
   gap: 7px;
   flex: 0 0 auto;
   margin-left: auto;
-  padding: 0 16px;
-  border: 1px solid var(--coach-accent);
-  background: var(--coach-accent);
-  color: #ffffff;
-  font-weight: 700;
+  padding: 0 12px;
+  border: 1px solid var(--coach-line);
+  background: transparent;
+  color: var(--coach-accent);
+  font-weight: 600;
 }
-.coach-continue:hover:not(:disabled) { background: var(--coach-accent-hover); border-color: var(--coach-accent-hover); }
+.coach-continue:hover:not(:disabled) { background: var(--accent-tint); border-color: var(--coach-accent); }
 .coach-continue:disabled { opacity: 0.55; cursor: wait; }
 
 .coach-more {
@@ -82,10 +85,10 @@
   flex: 0 0 auto;
   padding: 0 10px;
   border: 1px solid var(--coach-line);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--coach-body);
 }
-.coach-more:hover, .coach-more[aria-expanded="true"] { background: #f5f6f8; border-color: #c4cbd5; }
+.coach-more:hover, .coach-more[aria-expanded="true"] { background: var(--paper-2); border-color: var(--rule); }
 .coach-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .coach-icon {
@@ -96,9 +99,9 @@
   padding: 0;
   border: 1px solid transparent;
   background: transparent;
-  color: #6b7583;
+  color: var(--ink-2);
 }
-.coach-icon:hover:not(:disabled) { background: #f0f1f3; color: var(--coach-ink); }
+.coach-icon:hover:not(:disabled) { background: var(--paper-2); color: var(--coach-ink); }
 .coach-icon:disabled { opacity: 0.4; cursor: default; }
 .coach-toggle { transform: rotate(180deg); }
 
@@ -106,10 +109,10 @@
   align-self: flex-start;
   margin: 10px 12px;
   border: 1px solid var(--coach-line);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--coach-body);
 }
-.coach-enable:hover { background: #f5f6f8; }
+.coach-enable:hover { background: var(--paper-2); }
 
 .coach-secondary {
   position: absolute;
@@ -122,8 +125,8 @@
   list-style: none;
   border: 1px solid var(--coach-line);
   border-radius: 10px;
-  background: #ffffff;
-  box-shadow: 0 10px 28px rgba(23, 32, 45, 0.16);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .coach-secondary li {
   display: flex;
@@ -131,18 +134,18 @@
   gap: 12px;
   padding: 8px 10px;
 }
-.coach-secondary li + li { border-top: 1px solid #edf0f3; }
+.coach-secondary li + li { border-top: 1px solid var(--rule-soft); }
 .coach-secondary p { margin: 0; font-weight: 600; color: var(--coach-ink); }
 .coach-secondary small { display: block; margin-top: 2px; color: var(--coach-muted); }
 .coach-secondary-open {
   flex: 0 0 auto;
   padding: 0 12px;
   border: 1px solid var(--coach-line);
-  background: #fafbfc;
+  background: var(--surface);
   color: var(--coach-accent);
   font-weight: 700;
 }
-.coach-secondary-open:hover { background: #f2e8e2; border-color: #dcc4b7; }
+.coach-secondary-open:hover { background: var(--accent-tint); border-color: var(--rule); }
 
 .coach-dock :focus-visible,
 .coach-enable:focus-visible {
@@ -150,20 +153,7 @@
   outline-offset: 2px;
 }
 
-.dark .coach-dock,
-.dark .coach-secondary {
-  --coach-ink: #f2f4f7;
-  --coach-body: #cbd2dc;
-  --coach-muted: #aab4c2;
-  --coach-line: #3b4451;
-  --coach-accent: #d39a76;
-  --coach-accent-hover: #b98564;
-  background: #20242a;
-}
-.dark .coach-secondary { background: #1c232d; }
-.dark .coach-more, .dark .coach-secondary-open { background: #232c38; }
-.dark .coach-more:hover, .dark .coach-secondary li + li { border-color: #333e4d; }
-.dark .coach-secondary li + li { border-color: #333e4d; }
+/* Dark mode inherits the shared shell tokens; no second Coach palette. */
 
 @media (prefers-reduced-motion: no-preference) {
   .coach-dock { animation: coach-enter var(--motion-slow) cubic-bezier(0.16, 1, 0.3, 1); }

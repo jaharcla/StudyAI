@@ -1,37 +1,25 @@
-/* Home and Today share one visual language with the rest of the workspace. */
+/* Home and Today reuse the shared DESIGN.md tokens; no second palette. */
 .daily-strip,
 .daily-surface,
 .one-drop-shell {
-  --daily-ink: #2a2621;
-  --daily-body: #574e43;
-  --daily-muted: #8a8072;
-  --daily-line: #ded7c9;
-  --daily-paper: #fffdf8;
-  --daily-accent: #8a4f31;
-  --daily-tint: #f4ebe3;
+  --daily-ink: var(--ink);
+  --daily-body: var(--ink-2);
+  --daily-muted: var(--ink-3);
+  --daily-line: var(--rule);
+  --daily-paper: var(--surface);
+  --daily-accent: var(--accent);
+  --daily-tint: var(--accent-tint);
   font: 12px/1.5 "DM Sans", Arial, sans-serif;
   color: var(--daily-ink);
 }
-.dark .daily-strip,
-.dark .daily-surface,
-.dark .one-drop-shell {
-  --daily-ink: #f4f2ea;
-  --daily-body: #d7cfc4;
-  --daily-muted: #b1a99c;
-  --daily-line: #4a433b;
-  --daily-paper: #24211d;
-  --daily-accent: #e0a982;
-  --daily-tint: #352d26;
-}
 
 .daily-strip {
-  /* The canvas stays interactive underneath; only the two buttons take clicks. */
+  /* A flow sibling of the workspace: it reserves height instead of covering the board. */
   pointer-events: none;
-  position: absolute;
+  position: relative;
   z-index: 25;
-  top: 66px;
-  left: 18px;
-  right: 18px;
+  flex: 0 0 auto;
+  margin: 8px var(--space-4) 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -48,8 +36,7 @@
 .daily-strip-copy { flex: 1; min-width: 0; }
 .daily-strip-copy small { display: block; color: var(--daily-muted); font-size: 10px; }
 .daily-strip-copy p { margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.today-notice { position: fixed; z-index: 95; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(620px, calc(100% - 32px)); padding: 10px 12px; border: 1px solid #ded7c9; border-radius: 9px; background: #fffdf8; color: #2a2621; box-shadow: 0 12px 34px rgba(40, 30, 20, .22); font: 12px/1.45 "DM Sans", Arial, sans-serif; }
-.dark .today-notice { border-color: #4a433b; background: #24211d; color: #f4f2ea; }
+.today-notice { position: fixed; z-index: 95; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(620px, calc(100% - 32px)); padding: 10px 12px; border: 1px solid var(--rule); border-radius: 9px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font: 12px/1.45 "DM Sans", Arial, sans-serif; }
 .today-notice button { display: grid; place-items: center; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .daily-primary { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 1px solid var(--daily-accent); border-radius: 8px; background: var(--daily-accent); color: #fffdf8; font: inherit; font-weight: 700; cursor: pointer; }
 .daily-primary:disabled { opacity: .45; cursor: not-allowed; }
@@ -125,7 +112,7 @@
 .home-corner-mark { position: absolute; right: 24px; bottom: 8px; color: var(--daily-line); }
 @media (max-width: 640px) {
   .daily-surface { inset: 8px; width: calc(100% - 16px); padding: 16px; }
-  .daily-strip { left: 8px; right: 8px; top: 64px; }
+  .daily-strip { margin: 6px var(--space-2) 0; }
   .daily-strip-copy p { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
