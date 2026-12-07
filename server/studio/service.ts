@@ -7,6 +7,9 @@ import { getTutorProviderSettings, tutorModelForProvider } from "../tutor-provid
 import { LearningService } from "../learning/service.js";
 import { buildGrounding } from "./grounding.js";
 import { initializeStudioSchema } from "./schema.js";
+import { parseArtifactPackage } from "../../src/artifacts/package.js";
+import { compilePackage } from "../artifact-intelligence/service.js";
+import { DEFAULT_VIEWPORT } from "../../src/canvas/ai/teaching-scene.js";
 import {
   GenerateSchema, type AcceptanceDecision, type GenerateInput, type Grounding, type ImportInput,
   type StudioArtifact, type StudioContent, type StudioKind, type StudioSource,
@@ -95,8 +98,9 @@ export async function generateStudioArtifact(
 ): Promise<StudioArtifact & { notice?: string }> {
   initializeStudioSchema(db);
   const input = GenerateSchema.parse(rawInput);
-  const direction = input.direction.trim();
   const grounding = buildGrounding(db, input.courseId, input.lessonId, input.focus);
+  if (input.kind === "infographic") return generateGroundedInfographic(db, input, grounding, generator);
+  const direction = input.direction.trim();
   if (!grounding.sources.length && !grounding.concepts.length && !grounding.canvas.length) {
     throw new Error("No course sources, concepts or canvas knowledge are available for this lesson yet.");
   }
@@ -173,6 +177,38 @@ export async function generateStudioArtifact(
   };
   saveStudioArtifact(db, artifact);
   return artifact;
+}
+
+/** The current renderer supports free-body figures, not arbitrary scientific infographics. */
+async function generateGroundedInfographic(db: Database.Database, input: GenerateInput, grounding: Grounding, generator?: StudioGenerator): Promise<StudioArtifact> {
+  const evidence = grounding.sources.map(source => ({ ref: source.ref, text: source.excerpt }));
+  const refs = evidence.map(source => source.ref);
+  if (!refs.length) throw new Error("No course sources are available for a free-body infographic.");
+  const system = 'Return only JSON for a free-body diagram supported by the excerpts. Use Cartesian force components (+x right, +y up). Never invent forces, angles, positions or physical magnitudes. If evidence cannot support explicit force components, return {"insufficientSource":true}. Copy exact sourceRefs. Direction shapes presentation only.';
+  const user = JSON.stringify({ task: "free-body infographic", focus: grounding.focus, direction: input.direction, evidence, outputShape: { title: "string", objective: "string", surfaceAngleDeg: "optional number", forces: [{ label: "string", components: ["number", "number"] }], sourceRefs: ["exact source ref"] } });
+  const schema = z.object({ title: z.string().trim().min(1).max(120), objective: z.string().trim().min(1).max(280), surfaceAngleDeg: z.number().finite().min(-180).max(180).optional(), forces: z.array(z.object({ label: z.string().trim().min(1).max(60), components: z.tuple([z.number().finite(), z.number().finite()]) }).strict()).min(1).max(8), sourceRefs: z.array(z.string()).min(1).max(8) }).strict();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prompt = attempt ? `${user}\nReturn the exact requested JSON shape with real course source references, or declare insufficientSource.` : user;
+    const raw = generator ? await generator({ system, user: prompt, input }) : await invokeModelRaw(system, prompt);
+    let parsed: unknown;
+    try { parsed = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : parseJson(textContent(raw)); }
+    catch (error) { if (error instanceof ModelOutputFormatError) continue; throw error; }
+    if (parsed && typeof parsed === "object" && "insufficientSource" in parsed && parsed.insufficientSource === true) break;
+    const result = schema.safeParse(parsed);
+    if (!result.success) continue;
+    const { title, objective, surfaceAngleDeg, forces, sourceRefs } = result.data;
+    if (!forces.every(force => Math.hypot(...force.components) > 0) || !sourceRefs.every(ref => refs.includes(ref))) continue;
+    let compiled: ReturnType<typeof compilePackage>;
+    try {
+      const pkg = parseArtifactPackage({ schemaVersion: 1, id: randomUUID(), courseId: input.courseId, lessonId: input.lessonId, objective, format: "infographic", components: [{ kind: "diagram", id: "diagram", title, surfaceAngleDeg, forces, sourceRefs }] }, refs, evidence);
+      compiled = compilePackage(pkg, { courseId: input.courseId, lessonId: input.lessonId, boardId: "", occupancy: [], viewport: DEFAULT_VIEWPORT, anchors: new Map(), retrievedRefs: refs, retrievedChunks: evidence });
+    } catch { continue; }
+    if (!compiled.report.ok || compiled.studio?.kind !== "infographic") continue;
+    const artifact = { ...compiled.studio, acceptance: "pending" as const, prompt: effectivePrompt(input, grounding, input.direction.trim()) };
+    saveStudioArtifact(db, artifact);
+    return artifact;
+  }
+  throw new Error("Infographic requires course evidence supporting a free-body diagram with explicit force components. Try a mechanics topic or choose a study guide or mind map.");
 }
 
 /** Sole insert path into the shared studio artifact store; compilePackage results use it too. */

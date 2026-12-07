@@ -317,3 +317,24 @@ describe("Studio direction routes", () => {
     expect(artifact.prompt).toContain("Use a beginner-friendly shape");
   });
 });
+
+ describe("Studio infographic generation", () => {
+  const input = { courseId: COURSE, lessonId: LESSON, kind: "infographic", focus: "equilibrium" };
+  const result = { title: "Force balance", objective: "Opposing forces", forces: [{ label: "Applied force", components: [5,0] }, { label: "Opposing force", components: [-5,0] }], sourceRefs: [REF] };
+  it("compiles and persists the generated diagram using actual course evidence", async () => {
+    db.prepare("UPDATE di_chunks SET content=? WHERE document_id=?").run("At equilibrium an applied force of 5 N right is balanced by an opposing force of 5 N left.", "doc-1");
+    const artifact = await generateStudioArtifact(db,input,async ({system,user}) => {
+      expect(system).toContain("Never invent forces");
+      expect(user).toContain("5 N right");
+      expect(user).toContain(REF);
+      return result;
+    });
+    expect(artifact).toMatchObject({kind:"infographic",sourceRefs:[REF],acceptance:"pending"});
+    expect(getStudioArtifact(db,artifact.id,COURSE)?.content).toMatchObject({diagram:{forces:result.forces}});
+  });
+  it("rejects invented refs and unsupported output without persisting a diagram", async () => {
+    await expect(generateStudioArtifact(db,input,async () => ({...result,sourceRefs:["invented"]}))).rejects.toThrow(/Infographic requires/);
+    await expect(generateStudioArtifact(db,input,async () => ({insufficientSource:true}))).rejects.toThrow(/Infographic requires/);
+    expect(listStudioArtifacts(db,COURSE,LESSON,"infographic")).toEqual([]);
+  });
+});

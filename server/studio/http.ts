@@ -32,11 +32,6 @@ export function createStudioHandler(db: Database.Database, learning: LearningSer
     try {
       if (req.method === "POST" && url.pathname === "/api/studio/generate") {
         const body = JSON.parse(await readBody(req)) as { kind?: string };
-        // Infographics come from the shared artifact package compiler, never a new provider.
-        if (body.kind === "infographic") {
-          send(422, { error: "Infographics are compiled from an artifact package at /api/studio/package." });
-          return true;
-        }
         send(201, await generateStudioArtifact(db, body));
         return true;
       }
