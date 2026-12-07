@@ -177,6 +177,8 @@ describe("teaching scene compiler", () => {
       const [forward,reverse] = batch.actions.filter(action=>action.kind === "createArrow");
       expect(forward.from).toEqual(reverse.to);
       expect(forward.to).toEqual(reverse.from);
+      expect(forward.bend).toBeGreaterThan(0);
+      expect(reverse.bend).toBeGreaterThan(0);
       if (direction === "down") {
         expect(forward.from).toEqual({x:190,y:170});
         expect(forward.to).toEqual({x:190,y:260});
@@ -185,6 +187,22 @@ describe("teaching scene compiler", () => {
         expect(forward.to).toEqual({x:340,y:135});
       }
     }
+  });
+
+  it("routes a skip connection around an intervening box and persists its bend", () => {
+    const batch=compileTeachingScene(teachingSceneSchema.parse({...scene,nodes:[{id:"a",label:"A"},{id:"b",label:"B"},{id:"c",label:"C"}],edges:[{from:"a",to:"c",label:"skip"}],steps:[]}));
+    const arrow=batch.actions.find(action=>action.kind==="createArrow")!;
+    if(arrow.kind!=="createArrow")throw new Error("Expected arrow");
+    expect(Math.abs(arrow.bend??0)).toBeGreaterThan(0);
+    const dx=arrow.to.x-arrow.from.x,dy=arrow.to.y-arrow.from.y,len=Math.hypot(dx,dy);
+    for(let i=0;i<=100;i++){
+      const t=i/100,offset=4*t*(1-t)*(arrow.bend??0);
+      const x=arrow.from.x+dx*t-dy/len*offset,y=arrow.from.y+dy*t+dx/len*offset;
+      expect(x>340&&x<520&&y>100&&y<170).toBe(false);
+    }
+    const store=new Store();
+    approveCanvasProposal(store,"board-a",proposeCanvasAction(store,"board-a",batch,7),undefined,7);
+    expect(store.shapes().find(shape=>shape.type==="arrow")?.props.bend).toBe(arrow.bend);
   });
 
   it("publishes a design guide with layout and annotation rules", () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { emptyCanvasDocument, newId, parseCanvasDocument, type ScientificObject } from "../model";
 import { canvasActionSchema, type CanvasActionBatch } from "./canvas-actions";
 import { planLayout, type LayoutRect, type LayoutRequest } from "./layout";
+import { routeTeachingEdge } from "./teaching-edge-layout";
 import { compileExpressionSync } from "../expressions";
 import { exampleStepSchema, type ExampleStep } from "../../artifacts/package";
 import type { ClaimProvenance } from "../../artifacts/contracts";
@@ -97,19 +98,11 @@ export function compileTeachingScene(input: TeachingScene, options: { occupancy?
   for (const edge of input.edges) {
     const from = rectangles.get(edge.from)!;
     const to = rectangles.get(edge.to)!;
-    // Intersect the center-to-center ray with each rectangle, so edges leave and
-    // enter facing sides for every orientation (including backward and diagonal edges).
-    const center = (r: LayoutRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-    const a = center(from), b = center(to);
-    const dx = b.x - a.x, dy = b.y - a.y;
-    if (Math.hypot(dx, dy) < 0.1) throw new Error("Teaching scene nodes occupy the same position.");
-    const boundary = (r: LayoutRect, c: { x: number; y: number }, x: number, y: number) => {
-      const t = Math.min(x === 0 ? Infinity : r.width / 2 / Math.abs(x), y === 0 ? Infinity : r.height / 2 / Math.abs(y));
-      return { x: c.x + t * x, y: c.y + t * y };
-    };
-    const start = boundary(from, a, dx, dy);
-    const end = boundary(to, b, -dx, -dy);
-    actions.push({ kind: "createArrow", from: start, to: end, color: "black", size: "m", ...(edge.label ? { label: edge.label } : {}) });
+    const reverse = input.edges.some(other => other.from === edge.to && other.to === edge.from);
+    const obstacles = [...(occupancy ?? []), ...[...rectangles].filter(([id]) => id !== edge.from && id !== edge.to).map(([, rect]) => rect)];
+    const route = routeTeachingEdge(from, to, obstacles, viewport, reverse);
+    if (!route) throw new Error("No clear path remains for a diagram connection. Zoom out or clear some space, then try again.");
+    actions.push({ kind: "createArrow", ...route, color: "black", size: "m", ...(edge.label ? { label: edge.label } : {}) });
   }
 
   input.steps.forEach((step, index) => {

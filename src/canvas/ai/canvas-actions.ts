@@ -20,7 +20,7 @@ const textStyle = z.object({ color: colorSchema.default("black"), size: z.enum([
 const shapeActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("createShape"), shape: createSchema }).strict(),
   z.object({ kind: z.literal("createText"), id: idSchema.optional(), x: coordinate, y: coordinate, text: z.string().min(1).max(5000), style: textStyle }).strict(),
-  z.object({ kind: z.literal("createArrow"), id: idSchema.optional(), from: z.object({ x: coordinate, y: coordinate }).strict(), to: z.object({ x: coordinate, y: coordinate }).strict(), color: colorSchema.default("black"), size: z.enum(["s", "m", "l", "xl"]).default("m"), label: z.string().max(500).optional() }).strict(),
+  z.object({ kind: z.literal("createArrow"), id: idSchema.optional(), from: z.object({ x: coordinate, y: coordinate }).strict(), to: z.object({ x: coordinate, y: coordinate }).strict(), bend: z.number().finite().min(-100_000).max(100_000).optional(), color: colorSchema.default("black"), size: z.enum(["s", "m", "l", "xl"]).default("m"), label: z.string().max(500).optional() }).strict(),
   z.object({ kind: z.literal("updateShape"), id: idSchema, patch: patchSchema }).strict(),
   z.object({ kind: z.literal("moveShape"), id: idSchema, x: coordinate, y: coordinate }).strict(),
   z.object({ kind: z.literal("deleteShape"), id: idSchema }).strict(),
@@ -198,9 +198,9 @@ export function approveCanvasProposal(source: Store, activeBoardId: string, prop
       else if (action.kind === "createText") { const shape = makeShape(source, { id: action.id, type: "text", x: action.x, y: action.y, props: { text: action.text, ...action.style, autosize: true } }); changedId ||= shape.id; source.put(shape); }
       else if (action.kind === "createArrow") {
         const dx = action.to.x - action.from.x, dy = action.to.y - action.from.y;
-        const arrow: ShapeRecord = { id: action.id ?? newId("shape"), typeName: "shape", type: "arrow", x: action.from.x, y: action.from.y, rot: 0, z: source.maxZ() + 1, props: { dx, dy, bend: 0, color: action.color, size: action.size, dash: "solid" } };
+        const arrow: ShapeRecord = { id: action.id ?? newId("shape"), typeName: "shape", type: "arrow", x: action.from.x, y: action.from.y, rot: 0, z: source.maxZ() + 1, props: { dx, dy, bend: action.bend ?? 0, color: action.color, size: action.size, dash: "solid" } };
         changedId ||= arrow.id; source.put(arrow);
-        if (action.label) { const label = makeShape(source, { type: "text", x: (action.from.x + action.to.x) / 2, y: (action.from.y + action.to.y) / 2, props: { text: action.label, color: action.color, size: action.size, font: "sans", autosize: true, scale: 1 } }); source.put(label); }
+        if (action.label) { const label = makeShape(source, { type: "text", x: (action.from.x + action.to.x) / 2 - dy / Math.hypot(dx, dy) * (action.bend ?? 0), y: (action.from.y + action.to.y) / 2 + dx / Math.hypot(dx, dy) * (action.bend ?? 0), props: { text: action.label, color: action.color, size: action.size, font: "sans", autosize: true, scale: 1 } }); source.put(label); }
       }
       else if (action.kind === "updateShape") { changedId ||= action.id; source.update(action.id, action.patch); }
       else if (action.kind === "moveShape") { changedId ||= action.id; source.update(action.id, { x: action.x, y: action.y }); }
