@@ -53,6 +53,16 @@ describe("Tutor library artifact intent", () => {
     expect(recommendedToolsForQuery("Make slides from this lesson", available)).toContain("make_library_artifact");
   });
 
+  it("routes ordinary quiz and study-guide wording without competing canvas tools", () => {
+    const tools = [...available, "propose_scientific_object", "propose_canvas_action"];
+    for (const query of ["Make a quiz on this", "Make me a quiz", "Make me a study guide from my notes", "Generate a study guide", "Create a slide deck"]) {
+      expect(recommendedToolsForQuery(query, tools)).toEqual(["make_library_artifact"]);
+    }
+    for (const query of ["Do not make a quiz", "Don't generate a study guide", "How do I make a quiz?", "Reply with exactly: make a quiz"]) {
+      expect(recommendedToolsForQuery(query, tools)).not.toContain("make_library_artifact");
+    }
+  });
+
   it("does not hijack ordinary questions or canvas authoring", () => {
     expect(recommendedToolsForQuery("What is on the board?", available)).not.toContain("make_library_artifact");
   });

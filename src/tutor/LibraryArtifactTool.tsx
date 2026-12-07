@@ -2,10 +2,11 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { useFrontendTool } from "@copilotkit/react-core/v2";
 import { makePractice } from "../learning/make-practice";
+import { generateArtifact } from "../studio/api";
 import { generateSlideDeck } from "../artifacts/api";
 
 export const libraryArtifactSchema = z.object({
-  kind: z.enum(["quiz", "cards", "slides"]),
+  kind: z.enum(["quiz", "cards", "slides", "study-guide"]),
   focus: z.string().min(1).max(300),
   count: z.number().int().min(2).max(12).optional(),
 }).strict();
@@ -19,6 +20,7 @@ function plainError(error: unknown, kind: LibraryArtifactInput["kind"]): string 
     return "The study assistant isn't responding right now. Your course material is unchanged. Try again in a moment.";
   }
   if (kind === "slides") return "Slides could not be built from this lesson. Your course material is unchanged. Try again.";
+  if (kind === "study-guide") return "The study guide could not be built from this lesson. Your course material is unchanged. Try again.";
   return "That practice set could not be built from this lesson. Your course material is unchanged. Try again.";
 }
 
@@ -30,6 +32,10 @@ export async function makeLibraryArtifact(courseId: string, lessonId: string, in
       const notice = (deck as { notice?: string }).notice;
       if (notice) return { status: "ok", message: notice };
       return { status: "ok", message: `Slide deck “${deck.title}” is in your Library.` };
+    }
+    if (input.kind === "study-guide") {
+      const artifact = await generateArtifact({ courseId, lessonId, kind: "study-guide", focus: input.focus, practiceType: "both", count: input.count ?? 8 });
+      return { status: "ok", message: `Study guide “${artifact.title}” is in your Library.` };
     }
     const result = await makePractice({ courseId, lessonId, focus: input.focus, practiceType: input.kind, count: input.count });
     const label = input.kind === "quiz" ? "Quiz questions" : "Flashcards";
@@ -47,7 +53,7 @@ export function LibraryArtifactTool({ courseId, lessonId }: Props) {
   const handler = (input: LibraryArtifactInput) => makeLibraryArtifact(courseId, lessonId, input);
   useFrontendTool({
     name: "make_library_artifact",
-    description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, or make slides. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.",
+    description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, make slides, or make a study guide. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.",
     parameters: libraryArtifactSchema,
     handler,
   }, [handler]);
