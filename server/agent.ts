@@ -487,7 +487,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     return Array.isArray(calls) && calls.some((call) => canvasActionToolNames.includes(call.name));
   });
   if (!canvasToolProposed && !priorCanvasProposal && (quickdrawActions || quickdrawRead || canvasTool || canvasObjectCreate || moleculeTool) && requestsCanvasAction(query)) return { activeScope, scopeStart, messages: [new AIMessage("I did not receive a structured canvas tool call, so the canvas was not changed. This model may not support tool calling; try a model with tool-calling support.")] };
-  const wantsCitation = /\b(?:cite|citation|source|reference)\b/i.test(query);
+  const wantsCitation = /\b(?:cite|citations?|(?:give|show|include|provide|link|list|identify|name|specify)\s+(?:me\s+)?(?:the\s+|your\s+|a\s+|some\s+)?(?:sources?|references?|page|slide)|(?:which|what)\s+(?:course\s+)?(?:page|slide|document)|where\s+(?:in|does)\s+(?:my|the)\s+(?:course|lecture|notes))\b/i.test(query);
   const studentResponse: TutorStudentResponse = isExactOutputRequest(query)
     ? { answer: body, citations: [], rejectedCitationCount: 0 }
     : presentTutorResponse(body, [...candidateByRef.values()], {
@@ -495,14 +495,17 @@ async function tutor(state: typeof State.State, config?: unknown) {
       canvasRefs: collectCanvasRefs(rawPromptContexts),
       redactCanvasIds: !rawCanvasMetadataRequested,
     });
-  // When the student explicitly asks for a citation and exactly one retrieved
-  // source exists, never leave the answer uncited just because the model did
-  // not emit a link. The link is built entirely from server-validated evidence.
+  // Retrieved evidence is not necessarily cited evidence. When the model omitted a
+  // citation, offer a clearly labelled candidate for inspection, not attribution.
   if (wantsCitation && !isExactOutputRequest(query) && studentResponse.citations.length === 0 && candidateByRef.size > 0) {
-    const candidate = [...candidateByRef.values()][0];
-    const location = candidate.unitType === "page" ? ` · page ${candidate.unitNumber}` : candidate.unitType === "slide" ? ` · slide ${candidate.unitNumber}` : " · document text";
-    studentResponse.answer = `${studentResponse.answer.trimEnd()}\n\n[${candidate.filename}${location}](#studyai-citation=${encodeURIComponent(candidate.sourceRef)})`;
-    studentResponse.citations = [{ sourceRef: candidate.sourceRef, filename: candidate.filename, unitType: candidate.unitType, unitNumber: candidate.unitNumber }];
+    if (candidateByRef.size === 1) {
+      const candidate = [...candidateByRef.values()][0];
+      const location = candidate.unitType === "page" ? ` · page ${candidate.unitNumber}` : candidate.unitType === "slide" ? ` · slide ${candidate.unitNumber}` : " · document text";
+      const label = `${candidate.filename}${location}`.replace(/[[\]\\]/g, " ");
+      studentResponse.answer = `${studentResponse.answer.trimEnd()}\n\nRetrieved passage to check (not a verified citation): [${label}](#studyai-citation=${encodeURIComponent(candidate.sourceRef)})`;
+    } else {
+      studentResponse.answer = `${studentResponse.answer.trimEnd()}\n\nI retrieved several candidate passages but did not identify a specific supporting citation.`;
+    }
   }
   if (shouldAttachEvidenceContract(isExactOutputRequest(query), greetingOnly(query), retrievalRequested, candidateByRef.size)) {
     studentResponse.evidence = buildTutorEvidenceContract({

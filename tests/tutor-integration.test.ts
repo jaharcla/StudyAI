@@ -98,18 +98,45 @@ it("retrieves course evidence, canonicalizes real citations and removes invented
   expect(JSON.stringify(mocks.invoke.mock.calls[0][0])).toContain("Carbon dioxide");
 });
 
-it("links the single retrieved source when the student asks for a citation", async () => {
+it("labels a single uncredited retrieval as a candidate, not a verified citation", async () => {
+  const courseId = "citation-single-fixture";
+  db.prepare("INSERT INTO courses VALUES(?,?,?,?)").run(courseId, "Citation isolation", "CITE", "#abcdef");
+  db.prepare("INSERT INTO lessons VALUES(?,?,?)").run("lesson-03", courseId, "Citation fixture");
+  const isolatedContext = [{ ...context[0], value: { courseId, lessonId: "lesson-03" } }];
   const filename = `cite-proof-${Date.now()}.pdf`;
   const marker = `CITE-${Date.now()}`;
   const excerpt = `The carbon dioxide Lewis structure has two double bonds and four nonbonding electrons on each oxygen. The lecture marker is ${marker}.`;
-  await importDocuments(db, "chem-120", [{ name: filename, bytes: pdfFixture(excerpt) }], join(folder, "documents"));
+  await importDocuments(db, courseId, [{ name: filename, bytes: pdfFixture(excerpt) }], join(folder, "documents"));
   const prompt = `According to my imported lecture, what is the lecture marker ${marker} and how many bonds does carbon dioxide have? Cite the page.`;
-  const hit = searchDocuments(db, "chem-120", prompt)[0];
-  mocks.invoke.mockResolvedValue(new AIMessage("The lecture marker is LEWIS-7042; carbon dioxide has two double bonds."));
-  const result = await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage(prompt)] });
+  const hit = searchDocuments(db, courseId, prompt)[0];
+  mocks.invoke.mockResolvedValue(new AIMessage(`The lecture marker is ${marker}; carbon dioxide has two double bonds.`));
+  const result = await graph.invoke({ copilotkit: { context: isolatedContext }, messages: [new HumanMessage(prompt)] });
   expect(JSON.stringify(mocks.invoke.mock.calls[0][0])).toContain(excerpt);
+  expect(tutorMetadata(result).retrieval.candidates).toHaveLength(1);
   expect(result.messages.at(-1)?.content).toContain(`[${filename} · page 1](#studyai-citation=${encodeURIComponent(hit.sourceRef)})`);
-  expect(tutorMetadata(result).retrieval.citedSourceRefs).toContain(hit.sourceRef);
+  expect(result.messages.at(-1)?.content).toContain("Retrieved passage to check (not a verified citation)");
+  expect(tutorMetadata(result).retrieval.citedSourceRefs).not.toContain(hit.sourceRef);
+});
+
+it("does not attribute an uncited answer to an arbitrary retrieved source", async () => {
+  const marker = "multipassagespecificmarker";
+  await importDocuments(db, "chem-120", [{name:"candidate-a.txt",bytes:Buffer.from(`${marker}: first distinct explanation.`)},{name:"candidate-b.txt",bytes:Buffer.from(`${marker}: second distinct explanation.`)}], join(folder,"documents"));
+  mocks.invoke.mockResolvedValue(new AIMessage("An answer without a source reference."));
+  const result=await graph.invoke({copilotkit:{context},messages:[new HumanMessage(`Explain ${marker}. Cite the page.`)]});
+  expect(tutorMetadata(result).retrieval.candidates.length).toBeGreaterThan(1);
+  expect(tutorMetadata(result).retrieval.citedSourceRefs).toEqual([]);
+  expect(result.messages.at(-1)?.content).not.toContain("#studyai-citation=");
+  expect(result.messages.at(-1)?.content).toContain("did not identify a specific supporting citation");
+});
+
+it("does not mistake a science question about a light source for a citation request", async () => {
+  const marker="opticsuniquemarker";
+  await importDocuments(db,"chem-120",[{name:"optics.txt",bytes:Buffer.from(`${marker}: a light source emits radiation.`)}],join(folder,"documents"));
+  mocks.invoke.mockResolvedValue(new AIMessage("A lamp emits radiation."));
+  const result=await graph.invoke({copilotkit:{context},messages:[new HumanMessage(`What is a light source in ${marker}?`)]});
+  expect(tutorMetadata(result).retrieval.candidates.length).toBeGreaterThan(0);
+  expect(result.messages.at(-1)?.content).not.toContain("#studyai-citation=");
+  expect(tutorMetadata(result).retrieval.citedSourceRefs).toEqual([]);
 });
 
 it("returns an exact requested string without retrieval or citation additions", async () => {
@@ -244,7 +271,7 @@ it("flags canvas context already marked truncated by its producer", async () => 
   mocks.invoke.mockResolvedValue(new AIMessage("Answer with available canvas evidence."));
   const active = { ...context[2], value: { ...(context[2].value as Record<string, unknown>), truncated: true, omittedShapeCount: 3 } };
   const result = await graph.invoke({ copilotkit: { context: [...context.slice(0, 2), active] }, messages: [new HumanMessage("Explain the board")] });
-  expect(result.messages.at(-1)?.content).toBe("Course evidence · 2 sources checked\n\nAnswer with available canvas evidence.");
+  expect(result.messages.at(-1)?.content).toBe(`Course evidence · ${tutorMetadata(result).retrieval.evidence.sourceCount} sources checked\n\nAnswer with available canvas evidence.`);
   expect(tutorMetadata(result).context.incompleteCanvasContextCount).toBe(1);
 });
 
@@ -266,7 +293,7 @@ it("serializes arrow attachments into the tutor prompt", async () => {
     },
   };
   const result = await graph.invoke({ copilotkit: { context: [...context.slice(0, 2), active] }, messages: [new HumanMessage("Which photon has the shortest wavelength?")] });
-  expect(result.messages.at(-1)?.content).toBe("Course evidence · 2 sources checked\n\nb");
+  expect(result.messages.at(-1)?.content).toBe(`Course evidence · ${tutorMetadata(result).retrieval.evidence.sourceCount} sources checked\n\nb`);
   const prompt = String(mocks.invoke.mock.calls[0][0][0].content);
   expect(prompt).toContain("startAttached");
   expect(prompt).toContain('"label":"2"');
@@ -310,7 +337,7 @@ it("removes inline reasoning before the student sees the answer", async () => {
   mocks.invoke.mockResolvedValue(new AIMessage("<think>Need search docs... selectedCount 0</think>\nThe vector magnitude is 5 units."));
   const result = await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage("What is the magnitude?")] });
   const answer = String(result.messages.at(-1)?.content);
-  expect(answer).toBe("Course evidence · 4 sources checked\n\nThe vector magnitude is 5 units.");
+  expect(answer).toBe(`Course evidence · ${tutorMetadata(result).retrieval.evidence.sourceCount} sources checked\n\nThe vector magnitude is 5 units.`);
   expect(answer).not.toMatch(/<think>|Need search docs|selectedCount/i);
 });
 
