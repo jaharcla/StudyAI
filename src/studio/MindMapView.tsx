@@ -1,3 +1,4 @@
+import "@xyflow/react/dist/style.css";
 import { useMemo, useState } from "react";
 import {
   Background, Controls, Handle, MarkerType, Position, ReactFlow,

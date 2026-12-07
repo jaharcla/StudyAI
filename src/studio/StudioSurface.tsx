@@ -4,7 +4,6 @@ import {
   BookOpen, Brain, ChartColumn, Check, CircleAlert, CircleCheck, Download,
   Layers, ListTree, LoaderCircle, Sparkles,
 } from "lucide-react";
-import "@xyflow/react/dist/style.css";
 import "./studio.css";
 import "../artifacts/artifacts.css";
 import { SurfaceHeader, SurfaceNotice } from "../components/SurfaceChrome";
