@@ -39,6 +39,31 @@ function setup(path = ":memory:") {
   return { database, learning, activities };
 }
 
+describe("guided activity source selection", () => {
+  it("prefers exact lesson evidence, skips unrelated sources and excludes other lessons", () => {
+    const { database: db, activities } = setup();
+    db.exec(`ALTER TABLE di_documents ADD COLUMN lesson_id TEXT;
+      INSERT INTO lessons VALUES('lesson-other','course-a','Other');
+      UPDATE di_documents SET lesson_id='lesson-other' WHERE id='doc-a';
+      UPDATE di_chunks SET content='Net force equals mass times acceleration. A velocity-time graph has slope equal to acceleration.' WHERE document_id='doc-a';
+      INSERT INTO di_documents(id,course_id,title,filename,mime_type,storage_path,content_hash,lesson_id) VALUES
+        ('aaa-unrelated','course-a','Other','a.txt','text/plain','','a','lesson-a'),
+        ('bbb-shared','course-a','Shared','b.txt','text/plain','','b',NULL),
+        ('ccc-target','course-a','Graph','c.txt','text/plain','','c','lesson-a');
+      INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES
+        ('aaa-unrelated','course-a','text',1,0,'A viral vector transfers genetic information.'),
+        ('bbb-shared','course-a','text',1,0,'Net force equals mass times acceleration. A velocity-time graph has slope equal to acceleration.'),
+        ('ccc-target','course-a','text',1,0,'The slope of a linear graph measures rise over run.');`);
+    const scope = { courseId: "course-a", lessonId: "lesson-a" };
+    expect(activities.guidedSource(scope)).toMatchObject({ domain: "graph", source: { title: "Graph", excerpt: "The slope of a linear graph measures rise over run.", sourceRef: makeSourceReference({documentId: "ccc-target", unitType: "text", unitNumber: 1, chunkIndex: 0}) } });
+    db.prepare("DELETE FROM di_chunks WHERE document_id='ccc-target'").run();
+    expect(activities.guidedSource(scope)).toMatchObject({ domain: "force", source: { title: "Shared" } });
+    db.prepare("DELETE FROM di_chunks WHERE document_id='bbb-shared'").run();
+    expect(activities.guidedSource(scope)).toBeNull();
+    expect(() => activities.guidedSource({courseId: "course-a", lessonId: "lesson-b"})).toThrow("Lesson not found");
+  });
+});
+
 function objective(id: string, concept: string): ActivitySpec["objectives"][number] {
   return { id, concept, text: `Interpret ${concept}.`, sourceRefs: [{ sourceRef, excerpt: sourceExcerpt }] };
 }

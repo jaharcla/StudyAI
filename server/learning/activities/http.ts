@@ -12,6 +12,10 @@ export function createLearningActivityHandler(service: LearningActivityService, 
     };
     if (request.method === "OPTIONS") { send(204, {}); return true; }
     try {
+      if (request.method === "GET" && url.pathname === "/api/activities/guided-source") {
+        send(200, { match: service.guidedSource({ courseId: url.searchParams.get("course") ?? "", lessonId: url.searchParams.get("lesson") ?? "" }) });
+        return true;
+      }
       if (request.method === "GET" && url.pathname === "/api/activities") {
         const courseId = url.searchParams.get("course") ?? "", lessonId = url.searchParams.get("lesson") ?? "";
         if (!courseId || !lessonId) { send(400, { error: "course and lesson are required." }); return true; }

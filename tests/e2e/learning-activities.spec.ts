@@ -4,6 +4,7 @@ import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
 async function openActivityLibrary(page: Page, courseTitle: string) {
   await page.goto("/");
   await selectCourseOnPage(page, courseTitle);
+  if (!(await page.getByRole("button", { name: "Activities", exact: true }).isVisible())) await page.getByRole("button", { name: "More surface tools" }).click();
   await page.getByRole("button", { name: "Activities", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Learning activities" })).toBeVisible();
 }
@@ -62,6 +63,7 @@ test("force activity edits a model, checks it, records evidence, and resumes", a
   await expect(page.getByText("All tasks complete")).toBeVisible();
 
   await page.getByRole("button", { name: "Close activity", exact: true }).click();
+  if (!(await page.getByRole("button", { name: "Activities", exact: true }).isVisible())) await page.getByRole("button", { name: "More surface tools" }).click();
   await page.getByRole("button", { name: "Activities", exact: true }).click();
   await page.getByRole("button", { name: "Resume", exact: true }).first().click();
   await expect(page.getByText("All tasks complete")).toBeVisible();
@@ -98,10 +100,41 @@ test("graph activity constructs a linked function, checks its interpretation, an
   await expect(page.getByText("The answer matches the linked graph equation.")).toBeVisible();
   await expect(page.getByText("All tasks complete")).toBeVisible();
   await page.getByRole("button", { name: "Close activity", exact: true }).click();
+  if (!(await page.getByRole("button", { name: "Activities", exact: true }).isVisible())) await page.getByRole("button", { name: "More surface tools" }).click();
   await page.getByRole("button", { name: "Activities", exact: true }).click();
   await page.getByRole("button", { name: "Resume", exact: true }).first().click();
   await expect(page.getByText("All tasks complete")).toBeVisible();
   const attempts = await request.get(`/api/activities?course=${course.id}&lesson=${lesson.id}`);
   const values = await attempts.json();
   expect(values.attempts[0].attempt).toMatchObject({ status: "completed", responses: [{ response: "4", result: { status: "correct" } }] });
+});
+
+test("one-click course-backed canvas practice records a mistake for the next recommendation", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const { course, lesson } = await createCourseWithLesson(request, `Guided journey ${Date.now()}`, "Linear graphs");
+  const importText = async (name: string, content: string, lessonId?: string) => {
+    const response = await request.post("/api/document-intelligence/import", { data: { courseId: course.id, lessonId, files: [{ name, contentBase64: Buffer.from(content).toString("base64") }] } });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  };
+  await importText("Unrelated biology.txt", "Viral vectors carry genes. Chlorophyll absorbs light.", lesson.id);
+  await importText("Shared motion.txt", "Net force equals mass times acceleration. A velocity-time graph has slope equal to acceleration.");
+  const excerpt = "The slope of a linear graph measures rise over run. The intercept is the y-value at x equals zero.";
+  await importText("Lesson graphs.txt", excerpt, lesson.id);
+  await openActivityLibrary(page, course.title);
+  await page.getByRole("button", { name: "Start a guided activity" }).click();
+  await expect(page.getByRole("heading", { name: "What is the slope of the current linked graph?" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-kind="graph"]')).toHaveCount(1);
+  await page.getByRole("textbox", { name: "Activity answer" }).fill("99");
+  await expect(page.getByRole("button", { name: "Check answer" })).toBeEnabled();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect.poll(async () => {
+    const response = await request.get(`/api/recommendations?course=${course.id}&lesson=${lesson.id}`);
+    const body = await response.json();
+    return body.recommendations?.find((item: { kind: string }) => item.kind === "canvas");
+  }).toMatchObject({ kind: "canvas", lessonId: lesson.id, source: { excerpt, sourceRef: expect.stringContaining("studyai://document/") }, preparation: { boardId: expect.any(String), activityId: "linear-graph-interpretation" } });
+  await page.getByRole("textbox", { name: "Activity answer" }).fill("2");
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByText("All tasks complete")).toBeVisible();
+  const response = await request.get(`/api/activities?course=${course.id}&lesson=${lesson.id}`);
+  expect((await response.json()).attempts[0].attempt).toMatchObject({ status: "completed", responses: [{ result: { status: "incorrect" } }, { result: { status: "correct" } }] });
 });

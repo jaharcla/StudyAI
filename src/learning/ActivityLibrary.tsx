@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { API } from "../api";
 import { useDialogFocus } from "../components/useDialogFocus";
-import { chooseActivityDomain } from "./activities/domain";
 import type { ActivityAttempt, ActivitySpec } from "./activities/contracts";
 
 type SourceHit = { sourceRef: string; excerpt: string; title: string; unitType: string; unitNumber: number };
@@ -99,24 +98,12 @@ export function ActivityLibrary({ courseId, lessonId, onClose, onStart }: Props)
   const startGuidedActivity = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
-      const srcRes = await fetch(`${API}/study/sources?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lessonId)}`);
-      const srcValue = await srcRes.json();
-      if (!srcRes.ok) throw new Error(srcValue.error || "Course sources could not be loaded.");
-      const sources = (srcValue as { sources: Array<{ documentId: string; title: string; page: number | null; excerpt: string }> }).sources ?? [];
-      const first = sources[0];
-      if (!first) { setError("This lesson needs a source before a guided activity can start."); setBusy(false); return; }
-      const domain = chooseActivityDomain(first.excerpt);
-      if (!domain) { setError("This lesson's source doesn't match a guided activity template yet. Add a force or graph source, or use Advanced."); setBusy(false); return; }
-      const searchRes = await fetch(`${API}/document-intelligence/search?course=${encodeURIComponent(courseId)}&q=${encodeURIComponent(first.excerpt.slice(0, 120))}`);
-      const searchValue = await searchRes.json();
-      const hits = (searchValue as { results: Array<{ sourceRef: string; title: string; excerpt: string }> }).results ?? [];
-      const hit = hits[0];
-      if (!hit) { setError("This lesson's source doesn't match a guided activity template yet. Add a force or graph source, or use Advanced."); setBusy(false); return; }
-      const contentRes = await fetch(`${API}/document-intelligence/source?course=${encodeURIComponent(courseId)}&ref=${encodeURIComponent(hit.sourceRef)}`);
-      const contentValue = await contentRes.json();
-      if (!contentRes.ok || typeof contentValue.content !== "string") throw new Error(contentValue.error || "The exact course excerpt could not be loaded.");
-      const source = { sourceRef: hit.sourceRef, excerpt: String(contentValue.content).trim().slice(0, 900) };
-      setSelectedSource({ sourceRef: hit.sourceRef, excerpt: source.excerpt, title: hit.title, unitType: "", unitNumber: 0 } as any);
+      const response = await fetch(`${API}/activities/guided-source?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lessonId)}`);
+      const value = await response.json() as { match?: { domain: "force" | "graph"; source: SourceHit } | null; error?: string };
+      if (!response.ok) throw new Error(value.error || "Course sources could not be loaded.");
+      if (!value.match) { setError("No indexed source in this lesson or its shared course material matches a guided force or linear graph activity yet. Add relevant material, or use Advanced."); return; }
+      const { domain, source } = value.match;
+      setSelectedSource(source);
       const spec = makeTemplate(domain, source);
       setJson(JSON.stringify(spec, null, 2));
       // preview

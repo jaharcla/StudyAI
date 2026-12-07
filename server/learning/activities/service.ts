@@ -10,7 +10,7 @@ import { saveCanvasDocument } from "../../canvas-persistence/service.js";
 import { LearningService } from "../service.js";
 import { artifactCapabilityPaths, artifactContexts, defaultActivityCapabilities, validateCapabilities, type ActivityCapabilityRegistry } from "./capabilities.js";
 import { initializeActivitySchema } from "./schema.js";
-import { resolveActivitySources, type ResolvedActivitySource } from "./sources.js";
+import { findGuidedActivitySource, resolveActivitySources, type ResolvedActivitySource } from "./sources.js";
 
 const ScopeSchema = z.object({ courseId: z.string().trim().min(1).max(200), lessonId: z.string().trim().min(1).max(200) }).strict();
 const SaveSpecInputSchema = z.object({ ...ScopeSchema.shape, spec: z.unknown() }).strict();
@@ -77,6 +77,12 @@ export class LearningActivityService {
     this.database.prepare("INSERT INTO learning_activity_specs(spec_key,id,version,course_id,lesson_id,spec_json,created_at) VALUES(?,?,?,?,?,?,?)")
       .run(specKey, spec.id, spec.version, input.courseId, input.lessonId, JSON.stringify(spec), createdAt);
     return { id: spec.id, version: spec.version, courseId: spec.courseId, lessonId: spec.lessonId, title: spec.title, createdAt };
+  }
+
+  guidedSource(raw: unknown) {
+    const { courseId, lessonId } = ScopeSchema.parse(raw);
+    if (!this.database.prepare("SELECT 1 FROM lessons WHERE course_id=? AND id=?").get(courseId, lessonId)) throw new ActivityServiceError("Lesson not found in this course.", 404, "lesson_not_found");
+    return findGuidedActivitySource(this.database, courseId, lessonId);
   }
 
   listSpecs(raw: unknown) {
