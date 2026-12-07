@@ -77,6 +77,34 @@ describe("Studio grounding", () => {
     expect(JSON.parse(result.packet).courseSources.map((x: { ref: string }) => x.ref)).toEqual(result.sources.map((x) => x.ref));
   });
 
+  it("covers later distinct units fairly, even after a ranked hit or an empty document", () => {
+    const insertDoc = db.prepare("INSERT INTO di_documents(id,course_id,title,filename,mime_type,storage_path,content_hash,lesson_id) VALUES(?,?,?,?,?,?,?,?)");
+    const insertUnit = db.prepare("INSERT INTO di_units(document_id,unit_type,unit_number,title,content) VALUES(?,?,?,?,?)");
+    const insertChunk = db.prepare("INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES(?,?,?,?,?,?)");
+    insertDoc.run("empty", COURSE, "empty.pdf", "empty.pdf", "application/pdf", "empty.pdf", "hash-empty", LESSON);
+    insertDoc.run("slides", COURSE, "slides.pptx", "slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "slides.pptx", "hash-slides", LESSON);
+    insertDoc.run("unrelated", COURSE, "other.pdf", "other.pdf", "application/pdf", "other.pdf", "hash-other", "other-lesson");
+    for (const [doc, type, number, text] of [
+      ["doc-1", "page", 2, "Overview: force balance and momentum."],
+      ["doc-1", "page", 3, "Page three: torque."],
+      ["slides", "slide", 1, "Cell membrane."],
+      ["slides", "slide", 2, "Mitochondrial ATP."],
+      ["slides", "slide", 3, "Electron transport."],
+      ["unrelated", "page", 1, "Unrelated overview material."],
+    ] as const) {
+      insertUnit.run(doc, type, number, text, text);
+      insertChunk.run(doc, COURSE, type, number, 0, text);
+    }
+    const result = buildGrounding(db, COURSE, LESSON, "Overview");
+    expect(result.sources.map(s => s.ref)).toEqual(expect.arrayContaining([
+      "studyai://document/doc-1/page/1?chunk=0", "studyai://document/doc-1/page/2?chunk=0", "studyai://document/doc-1/page/3?chunk=0",
+      "studyai://document/slides/slide/1?chunk=0", "studyai://document/slides/slide/2?chunk=0", "studyai://document/slides/slide/3?chunk=0",
+    ]));
+    expect(result.sources.every(s => s.documentId === "doc-1" || s.documentId === "slides")).toBe(true);
+    expect(result.sources.length).toBeLessThanOrEqual(STUDIO_GROUNDING_CAPS.excerpts);
+    expect(JSON.parse(result.packet).courseSources.map((s: { ref: string }) => s.ref)).toEqual(result.sources.map(s => s.ref));
+  });
+
   it("never exposes truncated JSON or references missing from the packet", () => {
     for (let i = 0; i < 12; i++) {
       const id = `doc-long-${i}`;

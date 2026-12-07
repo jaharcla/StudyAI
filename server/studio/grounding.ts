@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { getDocumentLocation, listDocuments, makeSourceReference, searchDocuments } from "../document-intelligence/service.js";
+import { getDocumentLocation, listDocuments, makeSourceReference, parseSourceReference, searchDocuments } from "../document-intelligence/service.js";
 import { queryCourseCanvasScene } from "../canvas-intelligence/scene/service.js";
 import type { CanvasKnowledge, Grounding, StudioSource } from "./contracts.js";
 
@@ -37,12 +37,35 @@ export function buildGrounding(db: Database.Database, courseId: string, lessonId
   // Broad requests explicitly warrant coverage from the lesson and course-wide sources.
   // Use the indexed chunk authority, not invented title-derived text or another retrieval engine.
   if (broad) {
-    const firstChunk = db.prepare(`SELECT unit_type AS unitType, unit_number AS unitNumber, chunk_index AS chunkIndex, content AS excerpt FROM di_chunks WHERE course_id=? AND document_id=? AND trim(content)!='' ORDER BY unit_number,chunk_index LIMIT 1`);
+    type Unit = { unitType: "page" | "slide" | "text"; unitNumber: number; chunkIndex: number };
+    const unitKey = (documentId: string, unit: Unit) => `${documentId}:${unit.unitType}:${unit.unitNumber}`;
+    const represented = new Set([...hits.keys()].map((ref) => {
+      const unit = parseSourceReference(ref);
+      return unitKey(unit.documentId, unit);
+    }));
+    // Only read one indexed chunk reference per unit, with a bounded result per document.
+    const distinctUnits = db.prepare(`SELECT unit_type AS unitType, unit_number AS unitNumber, MIN(chunk_index) AS chunkIndex FROM di_chunks WHERE course_id=? AND document_id=? AND trim(content)!='' GROUP BY unit_type,unit_number ORDER BY unit_number,unit_type LIMIT ?`);
+    const byDocument: Array<{ doc: typeof candidates[number]; units: Unit[] }> = [];
+    const addUnit = (doc: typeof candidates[number], unit: Unit) => {
+      add({ sourceRef: makeSourceReference({ documentId: doc.id, ...unit }), title: doc.title, excerpt: "" });
+      represented.add(unitKey(doc.id, unit));
+    };
+    // Give previously unrepresented documents one slot before adding later units.
     for (const doc of candidates) {
       if (hits.size >= STUDIO_GROUNDING_CAPS.excerpts) break;
-      if (seen.has(doc.id)) continue;
-      const chunk = firstChunk.get(courseId, doc.id) as { unitType: "page" | "slide" | "text"; unitNumber: number; chunkIndex: number; excerpt: string } | undefined;
-      if (chunk) add({ sourceRef: makeSourceReference({ documentId: doc.id, ...chunk }), title: doc.title, excerpt: chunk.excerpt });
+      const units = distinctUnits.all(courseId, doc.id, STUDIO_GROUNDING_CAPS.excerpts) as Unit[];
+      if (!units.length) continue;
+      if (!seen.has(doc.id)) addUnit(doc, units[0]);
+      byDocument.push({ doc, units });
+    }
+    // Round robin across remaining distinct units, including documents already matched by FTS.
+    const pending = byDocument.map(({ doc, units }) => ({ doc, units: units.filter((unit) => !represented.has(unitKey(doc.id, unit))) }));
+    while (hits.size < STUDIO_GROUNDING_CAPS.excerpts && pending.some(({ units }) => units.length)) {
+      for (const { doc, units } of pending) {
+        if (hits.size >= STUDIO_GROUNDING_CAPS.excerpts) break;
+        const unit = units.shift();
+        if (unit) addUnit(doc, unit);
+      }
     }
   }
   for (const hit of ranked) add(hit);
