@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { z } from "zod";
 import { useFrontendTool } from "@copilotkit/react-core/v2";
 import { makePractice } from "../learning/make-practice";
@@ -35,7 +35,8 @@ export async function makeLibraryArtifact(courseId: string, lessonId: string, in
     }
     if (input.kind === "study-guide") {
       const artifact = await generateArtifact({ courseId, lessonId, kind: "study-guide", focus: input.focus, practiceType: "both", count: input.count ?? 8 });
-      return { status: "ok", message: `Study guide “${artifact.title}” is in your Library.` };
+      const saved = `Study guide “${artifact.title}” is saved in your Studio Library${artifact.acceptance === "pending" ? " for review" : ""}.`;
+      return { status: "ok", message: artifact.notice ? `${saved} ${artifact.notice}` : saved };
     }
     const result = await makePractice({ courseId, lessonId, focus: input.focus, practiceType: input.kind, count: input.count });
     const label = input.kind === "quiz" ? "Quiz questions" : "Flashcards";
@@ -50,7 +51,7 @@ type Props = { courseId: string; lessonId: string };
 /** Registered from the Tutor rail so chat requests create real Library items.
  * The model only proposes the schema-shaped input; the app does the work. */
 export function LibraryArtifactTool({ courseId, lessonId }: Props) {
-  const handler = (input: LibraryArtifactInput) => makeLibraryArtifact(courseId, lessonId, input);
+  const handler = useCallback((input: LibraryArtifactInput) => makeLibraryArtifact(courseId, lessonId, input), [courseId, lessonId]);
   useFrontendTool({
     name: "make_library_artifact",
     description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, make slides, or make a study guide. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.",

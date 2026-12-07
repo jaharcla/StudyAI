@@ -53,8 +53,10 @@ export async function requestJson<T>(path: string, init?: RequestInit): Promise<
   return value;
 }
 
-export function generateArtifact(input: GenerateRequest): Promise<StudioArtifact> {
-  return requestJson<StudioArtifact>("/api/studio/generate", {
+export type GeneratedStudioArtifact = StudioArtifact & { notice?: string };
+
+export function generateArtifact(input: GenerateRequest): Promise<GeneratedStudioArtifact> {
+  return requestJson<GeneratedStudioArtifact>("/api/studio/generate", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
   });
 }
