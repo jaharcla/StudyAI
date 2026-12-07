@@ -1,0 +1,27 @@
+{
+  "model": "coreyt/coral-diagrams-lfm2.5-230m",
+  "mode": "CPU ONNX, adapted flowchart cases, not native StudyAI canvas benchmark",
+  "results": [
+    {
+      "request": "Rename RNA to Messenger RNA.",
+      "expected": "label n2 \"Messenger RNA\"",
+      "raw": "label n2 \"M Messenger RNA\"",
+      "exactMatch": false,
+      "elapsedMs": 2836
+    },
+    {
+      "request": "Change the transcription arrow label to RNA synthesis.",
+      "expected": "label e1 \"RNA synthesis\"",
+      "raw": "label e1 \"RNA synthesis\"",
+      "exactMatch": true,
+      "elapsedMs": 2560
+    },
+    {
+      "request": "Add a flow arrow from DNA to Protein labeled regulation.",
+      "expected": "edge flow n1 -> n3 \"regulation\"",
+      "raw": "edge flow n1 -> n3",
+      "exactMatch": false,
+      "elapsedMs": 2487
+    }
+  ]
+}
