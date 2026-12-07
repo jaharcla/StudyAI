@@ -6,6 +6,7 @@ import { LearningService } from "../server/learning/service.js";
 import { buildGrounding, STUDIO_GROUNDING_CAPS } from "../server/studio/grounding.js";
 import {
   generateStudioArtifact, getStudioArtifact, importStudioArtifact, listStudioArtifacts,
+  InfographicInsufficientSourceError, InfographicInvalidOutputError,
 } from "../server/studio/service.js";
 import type { StudioGenerator } from "../server/studio/service.js";
 import { GenerateSchema } from "../server/studio/contracts.js";
@@ -333,8 +334,29 @@ describe("Studio direction routes", () => {
     expect(getStudioArtifact(db,artifact.id,COURSE)?.content).toMatchObject({diagram:{forces:result.forces}});
   });
   it("rejects invented refs and unsupported output without persisting a diagram", async () => {
-    await expect(generateStudioArtifact(db,input,async () => ({...result,sourceRefs:["invented"]}))).rejects.toThrow(/Infographic requires/);
-    await expect(generateStudioArtifact(db,input,async () => ({insufficientSource:true}))).rejects.toThrow(/Infographic requires/);
+    await expect(generateStudioArtifact(db,input,async () => ({...result,sourceRefs:["invented"]}))).rejects.toBeInstanceOf(InfographicInvalidOutputError);
+    await expect(generateStudioArtifact(db,input,async () => ({insufficientSource:true}))).rejects.toBeInstanceOf(InfographicInsufficientSourceError);
+    expect(listStudioArtifacts(db,COURSE,LESSON,"infographic")).toEqual([]);
+  });
+  it("rejects empty forces, zero vectors and malformed output after bounded retries", async () => {
+    for (const bad of [{...result,forces:[]}, {...result,forces:[{label:"Zero",components:[0,0]}]}, "not a diagram"]) {
+      let calls = 0;
+      await expect(generateStudioArtifact(db,input,async () => { calls++; return bad; })).rejects.toBeInstanceOf(InfographicInvalidOutputError);
+      expect(calls).toBe(2);
+      expect(listStudioArtifacts(db,COURSE,LESSON,"infographic")).toEqual([]);
+    }
+  });
+  it("reports absent course evidence without invoking a model or saving an artifact", async () => {
+    db.prepare("INSERT INTO courses VALUES(?,?,?,?)").run("empty-course","No documents","EMPTY","#fff");
+    db.prepare("INSERT INTO lessons VALUES(?,?,?)").run("empty-lesson","empty-course","No evidence");
+    let calls=0;
+    await expect(generateStudioArtifact(db,{...input,courseId:"empty-course",lessonId:"empty-lesson"},async () => {calls++;return result;})).rejects.toBeInstanceOf(InfographicInsufficientSourceError);
+    expect(calls).toBe(0);
+    expect(listStudioArtifacts(db,"empty-course","empty-lesson","infographic")).toEqual([]);
+  });
+  it("does not misclassify an upstream provider failure as missing evidence", async () => {
+    const error=new Error("Synthetic provider failure");
+    await expect(generateStudioArtifact(db,input,async () => {throw error;})).rejects.toBe(error);
     expect(listStudioArtifacts(db,COURSE,LESSON,"infographic")).toEqual([]);
   });
 });

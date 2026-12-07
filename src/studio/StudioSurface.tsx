@@ -90,6 +90,7 @@ function studentMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : "";
   const status = (error as { status?: number } | null)?.status;
   if (/did not return a JSON|couldn't format a response|could not format|study assistant couldn't/i.test(raw)) return FORMAT_ERROR;
+  if (/generated infographic did not pass/i.test(raw)) return "The infographic could not be validated. Try a narrower focus or generate it again. Nothing was saved.";
   if (/Infographic requires course evidence/i.test(raw)) return "Infographics currently support free-body diagrams. Choose a mechanics topic with documented forces, or create a study guide or mind map instead.";
   if (/Direction can shape presentation/i.test(raw)) return "Please rephrase your direction. It can't add sources, answers or numbers from outside your lesson.";
   if (/No course sources|No grounded/i.test(raw)) return "This lesson doesn't have enough course material yet. Add a source or notes, then try again.";

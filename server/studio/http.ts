@@ -5,6 +5,7 @@ import { StudioKindSchema } from "./contracts.js";
 import {
   generateStudioArtifact, getStudioArtifact, importStudioArtifact, listStudioArtifacts,
   saveStudioArtifact, setStudioArtifactAcceptance, StudioGenerationUnavailable,
+  InfographicInsufficientSourceError, InfographicInvalidOutputError,
 } from "./service.js";
 import type { LearningService } from "../learning/service.js";
 import { parseArtifactPackage } from "../../src/artifacts/package.js";
@@ -80,8 +81,10 @@ export function createStudioHandler(db: Database.Database, learning: LearningSer
     } catch (error) {
       const status = error instanceof ZodError ? 400
         : error instanceof StudioGenerationUnavailable ? 422
-          : error instanceof Error && /No course sources|No grounded|requires|not found|Only practice|Package validation|no first-class|Infographics are compiled/.test(error.message) ? 422
-            : 502;
+          : error instanceof InfographicInsufficientSourceError ? 422
+            : error instanceof InfographicInvalidOutputError ? 422
+              : error instanceof Error && /No course sources|No grounded|requires|not found|Only practice|Package validation|no first-class|Infographics are compiled/.test(error.message) ? 422
+                : 502;
       send(status, { error: error instanceof Error ? error.message : "Studio request failed." });
       return true;
     }

@@ -27,6 +27,22 @@ export class StudioGenerationUnavailable extends Error {
   }
 }
 
+/** Course material does not contain enough evidence to support a free-body infographic. */
+export class InfographicInsufficientSourceError extends Error {
+  constructor() {
+    super("Infographic requires course evidence supporting a free-body diagram with explicit force components. Try a mechanics topic or choose a study guide or mind map.");
+    this.name = "InfographicInsufficientSourceError";
+  }
+}
+
+/** Model output was malformed, cited unknown refs, or contained no usable forces. */
+export class InfographicInvalidOutputError extends Error {
+  constructor() {
+    super("The generated infographic did not pass the diagram format or source-reference checks. Try again with a narrower focus.");
+    this.name = "InfographicInvalidOutputError";
+  }
+}
+
 const MindMapOutput = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   nodes: z.array(z.object({
@@ -183,17 +199,18 @@ export async function generateStudioArtifact(
 async function generateGroundedInfographic(db: Database.Database, input: GenerateInput, grounding: Grounding, generator?: StudioGenerator): Promise<StudioArtifact> {
   const evidence = grounding.sources.map(source => ({ ref: source.ref, text: source.excerpt }));
   const refs = evidence.map(source => source.ref);
-  if (!refs.length) throw new Error("No course sources are available for a free-body infographic.");
+  if (!refs.length) throw new InfographicInsufficientSourceError();
   const system = 'Return only JSON for a free-body diagram supported by the excerpts. Use Cartesian force components (+x right, +y up). Never invent forces, angles, positions or physical magnitudes. If evidence cannot support explicit force components, return {"insufficientSource":true}. Copy exact sourceRefs. Direction shapes presentation only.';
   const user = JSON.stringify({ task: "free-body infographic", focus: grounding.focus, direction: input.direction, evidence, outputShape: { title: "string", objective: "string", surfaceAngleDeg: "optional number", forces: [{ label: "string", components: ["number", "number"] }], sourceRefs: ["exact source ref"] } });
   const schema = z.object({ title: z.string().trim().min(1).max(120), objective: z.string().trim().min(1).max(280), surfaceAngleDeg: z.number().finite().min(-180).max(180).optional(), forces: z.array(z.object({ label: z.string().trim().min(1).max(60), components: z.tuple([z.number().finite(), z.number().finite()]) }).strict()).min(1).max(8), sourceRefs: z.array(z.string()).min(1).max(8) }).strict();
+  let declaredInsufficient = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const prompt = attempt ? `${user}\nReturn the exact requested JSON shape with real course source references, or declare insufficientSource.` : user;
     const raw = generator ? await generator({ system, user: prompt, input }) : await invokeModelRaw(system, prompt);
     let parsed: unknown;
     try { parsed = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : parseJson(textContent(raw)); }
     catch (error) { if (error instanceof ModelOutputFormatError) continue; throw error; }
-    if (parsed && typeof parsed === "object" && "insufficientSource" in parsed && parsed.insufficientSource === true) break;
+    if (parsed && typeof parsed === "object" && "insufficientSource" in parsed && parsed.insufficientSource === true) { declaredInsufficient = true; break; }
     const result = schema.safeParse(parsed);
     if (!result.success) continue;
     const { title, objective, surfaceAngleDeg, forces, sourceRefs } = result.data;
@@ -208,7 +225,8 @@ async function generateGroundedInfographic(db: Database.Database, input: Generat
     saveStudioArtifact(db, artifact);
     return artifact;
   }
-  throw new Error("Infographic requires course evidence supporting a free-body diagram with explicit force components. Try a mechanics topic or choose a study guide or mind map.");
+  if (declaredInsufficient) throw new InfographicInsufficientSourceError();
+  throw new InfographicInvalidOutputError();
 }
 
 /** Sole insert path into the shared studio artifact store; compilePackage results use it too. */
