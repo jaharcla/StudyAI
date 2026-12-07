@@ -1,0 +1,121 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "note": "Five public raw graphical snapshots, fixed prompts, one response per representation; manifest gold fields excluded from model context. No OCR or native objects injected.",
+  "results": [
+    {
+      "case": "chemistry-lewis-resonance",
+      "variant": "productionFixed",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4957,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003298278,
+        "prompt_tokens": 1446,
+        "prompt_time": 0.078813162,
+        "completion_tokens": 438,
+        "completion_time": 0.507627788,
+        "total_tokens": 1884,
+        "total_time": 0.58644095,
+        "completion_tokens_details": {
+          "reasoning_tokens": 69
+        }
+      },
+      "answer": "**Observations (what the canvas shows)**  \n- The board is titled “Carboxylate resonance.”  \n- Two sets of ellipses (representing atoms) are drawn side‑by‑side, each with a line of double bonds to a central carbon.  \n- One ellipse in the left structure has a single bond to the carbon and a lone pair, while the other ellipse in the same structure has a double bond to the carbon.  \n- In the right structure the roles of the two ellipses are reversed: the ellipse that was singly bonded in the left structure is now doubly bonded, and vice‑versa.  \n- A horizontal arrow points from the left structure to the right structure.  \n- No explicit charges are written on the ellipses, but the arrangement of bonds implies a formal charge distribution.\n\n**Inferences (what the structures mean)**  \n- Each structure represents a Lewis depiction of the carboxylate anion (R‑COO⁻).  \n- In the left structure the negative charge is localized on the oxygen that is singly bonded to carbon (the one with a lone pair).  \n- In the right structure the negative charge is localized on the other oxygen (the one doubly bonded to carbon).  \n- The horizontal arrow indicates that these two Lewis structures are resonance contributors; the real electronic structure is a hybrid in which the negative charge is delocalized over both oxygens.  \n\n**Answer**  \nThe two Lewis structures show the carboxylate anion with the formal negative charge on one oxygen in the first structure and on the other oxygen in the second structure. The arrow between them indicates that the true electronic state is a resonance hybrid of these two forms, meaning the negative charge is delocalized over both oxygen atoms.",
+      "error": null,
+      "elapsedMs": 791
+    },
+    {
+      "case": "physics-free-body",
+      "variant": "productionFixed",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4679,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003143695,
+        "prompt_tokens": 1407,
+        "prompt_time": 0.071424079,
+        "completion_tokens": 339,
+        "completion_time": 0.398830317,
+        "total_tokens": 1746,
+        "total_time": 0.470254396,
+        "completion_tokens_details": {
+          "reasoning_tokens": 55
+        }
+      },
+      "answer": "**Observations (what the canvas shows)**  \n- A rectangle (the body) is centered at the point labeled “f”.  \n- Four arrows originate from that point:  \n  1. **N** – arrow pointing straight up.  \n  2. **mg** – arrow pointing straight down.  \n  3. **Fₐ** – arrow pointing to the right.  \n  4. **f** – arrow pointing to the left.  \n- The label “ΣFₓ = 0” appears below the diagram, indicating that the horizontal forces are balanced.  \n\n**Inferences (what the diagram implies)**  \n- The body is the rectangle.  \n- The force vectors are the four arrows labeled N, mg, Fₐ, and f.  \n- Directions:  \n  - **N**: upward (positive y).  \n  - **mg**: downward (negative y).  \n  - **Fₐ**: rightward (positive x).  \n  - **f**: leftward (negative x).  \n\n**Vertical balance**  \n- The diagram shows N and mg as the only vertical forces.  \n- No numerical values or additional information are provided to confirm that |N| = |mg|.  \n- Therefore, the evidence is **ambiguous** regarding vertical equilibrium.",
+      "error": null,
+      "elapsedMs": 566
+    },
+    {
+      "case": "biology-cell-annotations",
+      "variant": "productionFixed",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4596,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003067597,
+        "prompt_tokens": 1321,
+        "prompt_time": 0.07550835,
+        "completion_tokens": 184,
+        "completion_time": 0.203777515,
+        "total_tokens": 1505,
+        "total_time": 0.279285865,
+        "completion_tokens_details": {
+          "reasoning_tokens": 46
+        }
+      },
+      "answer": "**Labeled cell structures**\n\n| Label | Structure |\n|-------|-----------|\n| **cell membrane** | The outer boundary of the cell. |\n| **nucleus** | The central organelle that houses the cell’s DNA. |\n\n*(The text “Animal cell” is a title, not a structure, and “energy” is an annotation, not a cellular component.)*\n\n**Handwritten annotation inside the nucleus**\n\nThe canvas evidence does not provide a clear transcription of the handwritten mark inside the nucleus. The mark is only described as an untranscribed freehand stroke; its content is ambiguous and cannot be determined from the available data.",
+      "error": null,
+      "elapsedMs": 343
+    },
+    {
+      "case": "mixed-typed-handwritten",
+      "variant": "productionFixed",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2239,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.030793271,
+        "prompt_tokens": 731,
+        "prompt_time": 0.052001931,
+        "completion_tokens": 229,
+        "completion_time": 0.260619379,
+        "total_tokens": 960,
+        "total_time": 0.31262131,
+        "completion_tokens_details": {
+          "reasoning_tokens": 68
+        }
+      },
+      "answer": "**Observed (from the canvas):**  \n- An arrow labeled “E” points to the right.  \n- A text label reads “F = qE”.  \n\n**Inferred physics (not directly shown on the canvas):**  \n- The force on a charge in an electric field is **F = q E**.  \n- If the charge **q is positive**, the force **F points in the same direction as the field** (to the right).  \n- If the charge **q is negative**, the force **F points opposite to the field** (to the left).  \n\nSo, with the field pointing right, a positive charge experiences a right‑directed force, while a negative charge experiences a left‑directed force.",
+      "error": null,
+      "elapsedMs": 394
+    },
+    {
+      "case": "ambiguous-incomplete-link",
+      "variant": "productionFixed",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2557,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.0302954,
+        "prompt_tokens": 772,
+        "prompt_time": 0.040525629,
+        "completion_tokens": 278,
+        "completion_time": 0.325174555,
+        "total_tokens": 1050,
+        "total_time": 0.365700184,
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      },
+      "answer": "**Observation (what the canvas shows)**  \n- Two rectangular shapes (geo 1 and geo 2) are drawn side‑by‑side and overlap a horizontal line.  \n- A text label “Which object receives the force?” sits above the shapes.  \n- No arrow, line, or other graphic indicates a direction or point of application of a force.  \n- The freehand strokes are untranscribed; their positions are noted but they do not provide a clear label or arrow.\n\n**Inference (what can be concluded)**  \n- The question is asking which of the two rectangles (object A or object B) is the recipient of a force.  \n- Because there is no visual cue (arrow, labeled force, or other indication) pointing to either rectangle, the canvas does not provide evidence to determine whether the force acts on object A or on object B.\n\n**Ambiguity**  \n- The absence of a force arrow or label means the answer cannot be inferred from the current evidence.  \n- Without additional information (e.g., a labeled arrow, a description of the force, or context from surrounding text), it remains ambiguous which object receives the force.",
+      "error": null,
+      "elapsedMs": 451
+    }
+  ]
+}

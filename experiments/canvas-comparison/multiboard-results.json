@@ -1,0 +1,236 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "note": "Five public raw graphical snapshots, fixed prompts, one response per representation; manifest gold fields excluded from model context. No OCR or native objects injected.",
+  "results": [
+    {
+      "case": "chemistry-lewis-resonance",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4188,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003464491,
+        "prompt_tokens": 1308,
+        "prompt_time": 0.077274716,
+        "completion_tokens": 321,
+        "completion_time": 0.354548927,
+        "total_tokens": 1629,
+        "total_time": 0.431823643,
+        "completion_tokens_details": {
+          "reasoning_tokens": 71
+        }
+      },
+      "answer": "**Observations (based on the canvas evidence)**  \n- The board is titled “Carboxylate resonance.”  \n- Two sets of ellipses (likely representing the two oxygen atoms) are drawn side‑by‑side, each connected to a central carbon.  \n- A single arrow points from the left‑hand structure to the right‑hand structure.  \n- No other symbols (e.g., explicit charges) are visible in the provided evidence.\n\n**Inferences**  \n- The two Lewis structures represent the two canonical forms of the carboxylate anion (CO₂⁻).  \n- In each structure, one oxygen carries a formal negative charge (−1) while the other oxygen is neutral.  \n- The arrow indicates that these two structures are resonance contributors; the actual electronic structure is a hybrid in which the negative charge is delocalized over both oxygens.  \n\n**Answer**  \nThe left structure has the negative charge on the left oxygen; the right structure has it on the right oxygen. The arrow shows that these two Lewis structures are resonance forms of the same carboxylate anion, meaning the negative charge is delocalized between the two oxygens.",
+      "error": null,
+      "elapsedMs": 570
+    },
+    {
+      "case": "chemistry-lewis-resonance",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 3152,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.030491279,
+        "prompt_tokens": 961,
+        "prompt_time": 0.069063179,
+        "completion_tokens": 533,
+        "completion_time": 0.641859359,
+        "total_tokens": 1494,
+        "total_time": 0.710922538,
+        "completion_tokens_details": {
+          "reasoning_tokens": 53
+        }
+      },
+      "answer": "**Observations (directly from the canvas)**  \n- The text “Carboxylate resonance” is present above the first set of three ellipses.  \n- Three ellipses are drawn in a horizontal row (positions 90, 205, 320).  \n- Two horizontal arrows point from the left‑most ellipse to the middle one and from the middle to the right‑most ellipse.  \n- A single arrow (shape‑17) points from the middle ellipse of the first row to the middle ellipse of the second row of ellipses.  \n- The second row contains three ellipses at positions 520, 635, 750, with arrows connecting the left‑to‑middle and middle‑to‑right ellipses.  \n- No explicit labels (e.g., “O”, “C”) are attached to the ellipses; the only textual label is “Carboxylate resonance” and “resonance” below the second row.\n\n**Inferences (based on typical chemical representation)**  \n- The three ellipses in each row represent a carboxylate group (CO₂⁻) where the central ellipse is the carbon atom and the two side ellipses are oxygen atoms.  \n- The arrows between the left and middle, and between the middle and right ellipses, are resonance arrows indicating delocalization of the negative charge between the two oxygen atoms.  \n- The single arrow from the first row to the second row suggests that the two Lewis structures are equivalent resonance forms of the same carboxylate ion.  \n- In a carboxylate ion, one oxygen carries a formal negative charge (−1) while the other oxygen is neutral; the carbon is formally neutral.  \n- Because the two structures are resonance hybrids, the negative charge is delocalized over both oxygens, giving each oxygen an average formal charge of −½ in the resonance hybrid.\n\n**Answer**  \nThe two Lewis structures depict the same carboxylate ion (CO₂⁻). In each structure one oxygen atom carries a formal negative charge (−1) while the other oxygen is neutral; the carbon is neutral. The resonance arrow between the two structures indicates that they are equivalent resonance forms, meaning the negative charge is delocalized over the two oxygen atoms.",
+      "error": null,
+      "elapsedMs": 789
+    },
+    {
+      "case": "physics-free-body",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4374,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003429328,
+        "prompt_tokens": 1364,
+        "prompt_time": 0.090864638,
+        "completion_tokens": 413,
+        "completion_time": 0.451008057,
+        "total_tokens": 1777,
+        "total_time": 0.541872695,
+        "completion_tokens_details": {
+          "reasoning_tokens": 79
+        }
+      },
+      "answer": "**Observations (from the canvas evidence)**  \n- The diagram shows a single object (the “body”) represented by a rectangle.  \n- Four force arrows are attached to the rectangle:  \n  1. An arrow labeled **N** pointing **upward**.  \n  2. An arrow labeled **mg** pointing **downward**.  \n  3. An arrow labeled **Fₐ** pointing **to the right**.  \n  4. An arrow labeled **f** pointing **to the left**.  \n- The text label “ΣFₓ = 0” appears below the diagram, indicating that the horizontal forces are in equilibrium.  \n\n**Inferences**  \n- The body is a single object (e.g., a block) on which the forces act.  \n- The vertical forces are **N** (normal reaction) upward and **mg** (weight) downward.  \n- The horizontal forces are **Fₐ** (an applied force) to the right and **f** (friction) to the left.  \n\n**Answer**  \n- **Body:** the rectangle in the diagram.  \n- **Force vectors and directions:**  \n  - **N:** upward.  \n  - **mg:** downward.  \n  - **Fₐ:** rightward.  \n  - **f:** leftward.  \n- **Vertical balance:** The vertical components (N and mg) are equal in magnitude and opposite in direction, so they balance each other. (The diagram shows them as equal‑sized arrows, implying equilibrium in the vertical direction.)",
+      "error": null,
+      "elapsedMs": 598
+    },
+    {
+      "case": "physics-free-body",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2941,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003361105,
+        "prompt_tokens": 962,
+        "prompt_time": 0.059762537,
+        "completion_tokens": 385,
+        "completion_time": 0.428107491,
+        "total_tokens": 1347,
+        "total_time": 0.487870028,
+        "completion_tokens_details": {
+          "reasoning_tokens": 51
+        }
+      },
+      "answer": "**Observations (directly from the canvas primitives)**  \n- **Body**: The rectangle (ref “shape‑2”) is the only geometric object that can represent a physical body.  \n- **Force vectors**:  \n  - Arrow “N” (ref “shape‑3”) points upward from the rectangle.  \n  - Arrow “mg” (ref “shape‑4”) points downward from the rectangle.  \n  - Arrow “f” (ref “shape‑6”) points leftward from the rectangle.  \n  - Arrow “Fₐ” (ref “shape‑5”) points rightward from the rectangle.  \n\n**Inferences**  \n- The vertical forces are **N** (upward) and **mg** (downward).  \n- The horizontal forces are **f** (left) and **Fₐ** (right).  \n\n**Vertical balance**  \n- The canvas shows the two vertical arrows of equal length, suggesting equal magnitudes, but the evidence notes that arrow lengths and labels are only geometric estimates.  \n- Therefore, we cannot conclusively state that the vertical components balance; the evidence is ambiguous.  \n\n**Answer**  \n- **Body**: the rectangle.  \n- **Force directions**:  \n  - **N** – upward.  \n  - **mg** – downward.  \n  - **f** – leftward.  \n  - **Fₐ** – rightward.  \n- **Vertical balance**: The diagram suggests the vertical components might balance, but the evidence is insufficient to confirm this definitively.",
+      "error": null,
+      "elapsedMs": 534
+    },
+    {
+      "case": "biology-cell-annotations",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 4304,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.032769693,
+        "prompt_tokens": 1295,
+        "prompt_time": 0.07791389,
+        "completion_tokens": 186,
+        "completion_time": 0.208893262,
+        "total_tokens": 1481,
+        "total_time": 0.286807152,
+        "completion_tokens_details": {
+          "reasoning_tokens": 57
+        }
+      },
+      "answer": "**Observed labeled structures**\n\n- **Animal cell** – the overall diagram label.  \n- **Cell membrane** – a text label attached to the outer ellipse.  \n- **Nucleus** – a text label positioned over the central ellipse.  \n- **Energy** – a text label (and an arrow pointing to the nucleus) indicating a source of energy.\n\n**Handwritten annotation inside the nucleus**\n\nThe freehand strokes that lie within the nucleus area are present, but their exact content cannot be determined from the provided evidence. No clear, legible text is visible, so the annotation remains ambiguous.",
+      "error": null,
+      "elapsedMs": 371
+    },
+    {
+      "case": "biology-cell-annotations",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2375,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.031273583,
+        "prompt_tokens": 777,
+        "prompt_time": 0.056356154,
+        "completion_tokens": 136,
+        "completion_time": 0.148151538,
+        "total_tokens": 913,
+        "total_time": 0.204507692,
+        "completion_tokens_details": {
+          "reasoning_tokens": 68
+        }
+      },
+      "answer": "**Labeled cell structures (as indicated by text primitives):**  \n- Cell membrane  \n- Nucleus  \n- Energy  \n\n**Handwritten annotation inside the nucleus:**  \nNo text primitive is present inside the nucleus region, so the content of any handwritten annotation cannot be determined from the supplied evidence.",
+      "error": null,
+      "elapsedMs": 283
+    },
+    {
+      "case": "mixed-typed-handwritten",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2124,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.031776714,
+        "prompt_tokens": 719,
+        "prompt_time": 0.039965714,
+        "completion_tokens": 287,
+        "completion_time": 0.32990899,
+        "total_tokens": 1006,
+        "total_time": 0.369874704,
+        "completion_tokens_details": {
+          "reasoning_tokens": 81
+        }
+      },
+      "answer": "**Observed labels (from the canvas):**  \n- An arrow labeled “E” pointing to the right.  \n- A text label “F = qE” below the diagram.  \n- The diagram title “Charged particle in E‑field”.\n\n**Physics inference (not directly written on the canvas):**  \n- The force on a charge in an electric field is **F = q E**.  \n- If the electric field vector **E** points to the right, then the force vector **F** points in the same direction as **E** for a **positive** charge (q > 0).  \n- For a **negative** charge (q < 0), the force vector **F** points opposite to **E**, i.e., to the left.\n\nSo, with **E** to the right:  \n- **Positive charge → force to the right.**  \n- **Negative charge → force to the left.**",
+      "error": null,
+      "elapsedMs": 443
+    },
+    {
+      "case": "mixed-typed-handwritten",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 1337,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.030068171,
+        "prompt_tokens": 487,
+        "prompt_time": 0.023910047,
+        "completion_tokens": 279,
+        "completion_time": 0.303958573,
+        "total_tokens": 766,
+        "total_time": 0.32786862,
+        "completion_tokens_details": {
+          "reasoning_tokens": 88
+        }
+      },
+      "answer": "**Observations (directly from the canvas)**  \n- A text label “Charged particle in E‑field” is present.  \n- An arrow labeled “E” points horizontally to the right (from x≈180 to x≈660).  \n- A text label “F = qE” is present.  \n- No symbol or text indicating the sign of the charge (q) is shown.  \n\n**Inferences (physics based on the observed labels)**  \n- The electric field vector **E** points to the right.  \n- The force on the particle is given by **F = qE**.  \n- Therefore, if the charge were positive, the force would point to the right; if the charge were negative, the force would point to the left.  \n- Because the sign of the charge is not observed, the direction of the force cannot be determined from the evidence alone.",
+      "error": null,
+      "elapsedMs": 421
+    },
+    {
+      "case": "ambiguous-incomplete-link",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 2355,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.003213127,
+        "prompt_tokens": 748,
+        "prompt_time": 0.038100911,
+        "completion_tokens": 392,
+        "completion_time": 0.431808794,
+        "total_tokens": 1140,
+        "total_time": 0.469909705,
+        "completion_tokens_details": {
+          "reasoning_tokens": 108
+        }
+      },
+      "answer": "**Observation (based on the canvas evidence)**  \n- Two rectangular objects (geo 1 and geo 2) are positioned side‑by‑side with a horizontal line between them.  \n- Three freehand strokes are drawn near the line; their coordinates suggest they are short, horizontal marks that could represent arrows or force indicators.  \n- The strokes are located to the right of geo 1 and to the left of geo 2, directly above the line.  \n- No explicit arrowheads or labels identify a direction or a specific object.\n\n**Inference**  \n- If the freehand strokes are intended as force arrows, their placement to the right of geo 1 and left of geo 2 would normally indicate a force acting from geo 1 toward geo 2 (i.e., the force is applied to geo 2).  \n- However, the canvas does not contain any explicit arrowheads, labels, or additional context that confirms the direction or the target object.\n\n**Conclusion**  \n- **What can be concluded:** The evidence suggests a force is being represented between the two objects, likely directed from geo 1 toward geo 2.  \n- **What remains ambiguous:** The canvas does not explicitly state which object receives the force; the freehand strokes could be interpreted in multiple ways, and there is no definitive arrowhead or label confirming the direction or target.",
+      "error": null,
+      "elapsedMs": 802
+    },
+    {
+      "case": "ambiguous-incomplete-link",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "contextBytes": 1389,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "usage": {
+        "queue_time": 0.029846403,
+        "prompt_tokens": 490,
+        "prompt_time": 0.027886058,
+        "completion_tokens": 377,
+        "completion_time": 0.41654533,
+        "total_tokens": 867,
+        "total_time": 0.444431388,
+        "completion_tokens_details": {
+          "reasoning_tokens": 107
+        }
+      },
+      "answer": "**Observations (directly from the canvas evidence)**  \n- Two rectangular shapes are present: shape‑2 (left) and shape‑3 (right).  \n- A horizontal arrow originates at the left rectangle and points toward the right rectangle.  \n- The text “Which object receives the force?” is displayed above the diagram, and a question mark is positioned near the right rectangle.\n\n**Inferences (based on the observations)**  \n- The arrow’s direction suggests a force is being applied from the left rectangle toward the right rectangle.  \n- Therefore, it is reasonable to infer that the force \\(F\\) acts on the right rectangle (object B).\n\n**Ambiguities / Missing Evidence**  \n- No explicit force symbol or magnitude is shown.  \n- The arrow’s label is absent, so the direction is inferred only from its geometric orientation.  \n- The diagram does not confirm that the right rectangle is the recipient of the force; it could also represent a force acting on the left rectangle that is transmitted to the right one.\n\n**Conclusion**  \nBased on the arrow’s direction, the most plausible interpretation is that \\(F\\) acts on object B (the right rectangle). However, the absence of a labeled force vector and the lack of explicit contact information leave this inference ambiguous.",
+      "error": null,
+      "elapsedMs": 522
+    }
+  ]
+}
