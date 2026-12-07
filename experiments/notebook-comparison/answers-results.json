@@ -1,0 +1,382 @@
+{
+  "note": "Controlled retrieval-context A/B, not full Tutor/Studio or NotebookLM. Gold answers excluded. One request per condition.",
+  "results": [
+    {
+      "id": "B01",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 134,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The available course excerpt (S1) does not provide the information needed to answer your question. It mentions a 4.0 kg block sliding down an incline with \\(g = 9.8\\ \\text{m/s}^2\\) and a kinetic friction coefficient of 0.25, but it does not specify the incline angle, the normal force, the kinetic friction force, or the acceleration. Therefore, the requested values are not established by the provided material.",
+      "usage": {
+        "queue_time": 0.032999239,
+        "prompt_tokens": 250,
+        "prompt_time": 0.017256916,
+        "completion_tokens": 149,
+        "completion_time": 0.173222479,
+        "total_tokens": 399,
+        "total_time": 0.190479395,
+        "completion_tokens_details": {
+          "reasoning_tokens": 42
+        }
+      },
+      "error": null,
+      "elapsedMs": 423
+    },
+    {
+      "id": "B01",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 791,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "According to the course notes (S1):\n\n- **Normal force**: about **33.95 N**  \n- **Kinetic friction force**: about **8.49 N** (uphill)  \n- **Net downhill acceleration**: about **2.78 m/s²**  \n\nThese values are taken directly from Section 2 of the notes.",
+      "usage": {
+        "queue_time": 0.005875343,
+        "prompt_tokens": 415,
+        "prompt_time": 0.021591507,
+        "completion_tokens": 115,
+        "completion_time": 0.134049354,
+        "total_tokens": 530,
+        "total_time": 0.155640861,
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      },
+      "error": null,
+      "elapsedMs": 262
+    },
+    {
+      "id": "B02",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 155,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "According to the course notes, a block that starts from rest will remain at rest on an incline as long as the component of gravity down the slope does not exceed the maximum static‑friction force.  The notes give the condition\n\n\\[\n\\tan\\theta \\le 0.40\n\\]\n\nwhich leads to a maximum incline angle of about\n\n\\[\n\\theta_{\\max}\\approx 21.8^{\\circ}.\n\\]\n\nThus, the block stays at rest up to an incline of roughly 21.8°, because at that angle the downhill component of weight is just equal to the limiting static‑friction force. [S1]",
+      "usage": {
+        "queue_time": 0.003230678,
+        "prompt_tokens": 229,
+        "prompt_time": 0.01632496,
+        "completion_tokens": 212,
+        "completion_time": 0.261988937,
+        "total_tokens": 441,
+        "total_time": 0.278313897,
+        "completion_tokens_details": {
+          "reasoning_tokens": 70
+        }
+      },
+      "error": null,
+      "elapsedMs": 336
+    },
+    {
+      "id": "B02",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 791,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "According to the course notes, a block that is initially at rest will stay at rest on an incline as long as the downhill component of gravity does not exceed the maximum static‑friction force.  \nThe notes give the static‑friction coefficient as 0.40 and state that a block remains at rest if  \n\n\\[\n\\tan(\\theta) \\le 0.40\n\\]\n\nSolving for the angle gives a maximum incline of approximately **21.8 degrees**. This is the largest angle at which the static friction can still balance the component of gravity pulling the block downhill, so the block does not start moving.  \n\n[S3]",
+      "usage": {
+        "queue_time": 0.003199886,
+        "prompt_tokens": 396,
+        "prompt_time": 0.02213032,
+        "completion_tokens": 149,
+        "completion_time": 0.229529204,
+        "total_tokens": 545,
+        "total_time": 0.251659524,
+        "completion_tokens_details": {
+          "reasoning_tokens": 7
+        }
+      },
+      "error": null,
+      "elapsedMs": 320
+    },
+    {
+      "id": "B03",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 173,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "Ethylene (C₂H₄) cannot freely rotate around its carbon‑carbon bond because the two carbon atoms are connected by a π bond that is formed from side‑by‑side overlap of unhybridized p orbitals. This π bond is perpendicular to the plane of the molecule and its electron density is fixed in that orientation, so any rotation would require breaking the π bond, which is energetically unfavorable. Thus the rotation around the C=C bond is restricted [S1].\n\nThe course notes mention that the carbon‑carbon double bond length in ethylene is discussed, but the exact numerical value is not provided in the excerpt we have. Therefore, the double bond length cannot be stated from the available material.",
+      "usage": {
+        "queue_time": 0.002876805,
+        "prompt_tokens": 228,
+        "prompt_time": 0.011064956,
+        "completion_tokens": 187,
+        "completion_time": 0.205280649,
+        "total_tokens": 415,
+        "total_time": 0.216345605,
+        "completion_tokens_details": {
+          "reasoning_tokens": 33
+        }
+      },
+      "error": null,
+      "elapsedMs": 274
+    },
+    {
+      "id": "B03",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 548,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "Ethylene (C₂H₄) has a carbon‑carbon double bond that consists of one σ bond (from head‑on overlap of sp²‑hybridised orbitals) and one π bond (from side‑by‑side overlap of the remaining unhybridised p orbitals).  \nBecause the π bond is formed by the side‑by‑side overlap of the p orbitals, any rotation about the C–C axis would require the p orbitals to move out of alignment, breaking the π bond. Therefore the π bond **restricts rotation** around the carbon‑carbon bond, preventing ethylene from freely rotating about that bond. This is described in the course notes: “The pi bond restricts rotation around the carbon‑carbon bond”【S1】.\n\nThe double‑bond length of the C–C bond in ethylene is given as **approximately 134 pm** in the notes【S1】.",
+      "usage": {
+        "queue_time": 0.00291992,
+        "prompt_tokens": 316,
+        "prompt_time": 0.017010861,
+        "completion_tokens": 209,
+        "completion_time": 0.230208354,
+        "total_tokens": 525,
+        "total_time": 0.247219215,
+        "completion_tokens_details": {
+          "reasoning_tokens": 8
+        }
+      },
+      "error": null,
+      "elapsedMs": 304
+    },
+    {
+      "id": "B04",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 181,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "According to the course notes:\n\n* **Glycolysis**  \n  * **Location:** cytosol (Section 1)  \n  * **ATP yield:** net 2 ATP per glucose (Section 1)  \n\n* **Oxidative phosphorylation**  \n  * The provided excerpts do not contain any information about the ATP yield or cellular location of oxidative phosphorylation. Therefore, this comparison cannot be made from the available material.",
+      "usage": {
+        "queue_time": 0.002913082,
+        "prompt_tokens": 237,
+        "prompt_time": 0.011696447,
+        "completion_tokens": 164,
+        "completion_time": 0.185637242,
+        "total_tokens": 401,
+        "total_time": 0.197333689,
+        "completion_tokens_details": {
+          "reasoning_tokens": 68
+        }
+      },
+      "error": null,
+      "elapsedMs": 247
+    },
+    {
+      "id": "B04",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 580,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "According to the course notes:\n\n| Process | ATP yield per glucose | Cellular location |\n|---------|-----------------------|-------------------|\n| **Glycolysis** | Net 2 ATP (plus 2 NADH) | Cytosol |\n| **Oxidative phosphorylation** | About 26–28 ATP (per glucose) | Inner mitochondrial membrane |\n\n**Combined yield**  \nWhen the ATP from glycolysis (2 ATP) and the citric acid cycle (2 ATP) are added to the oxidative phosphorylation yield, the total is about 30–32 ATP per glucose [S1].\n\nThus, glycolysis occurs in the cytosol and produces a modest 2 ATP, whereas oxidative phosphorylation takes place at the inner mitochondrial membrane and generates the majority of ATP (~26–28 ATP) per glucose.",
+      "usage": {
+        "queue_time": 0.002945419,
+        "prompt_tokens": 328,
+        "prompt_time": 0.019157991,
+        "completion_tokens": 189,
+        "completion_time": 0.200892054,
+        "total_tokens": 517,
+        "total_time": 0.220050045,
+        "completion_tokens_details": {
+          "reasoning_tokens": 7
+        }
+      },
+      "error": null,
+      "elapsedMs": 275
+    },
+    {
+      "id": "B05",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 181,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "I’m sorry, but the provided notes do not contain enough information to create a complete study guide on the three stages of cellular respiration and their yields. The excerpt only mentions glycolysis and does not include details about the citric acid cycle or oxidative phosphorylation.",
+      "usage": {
+        "queue_time": 0.002999024,
+        "prompt_tokens": 238,
+        "prompt_time": 0.014531347,
+        "completion_tokens": 75,
+        "completion_time": 0.082487932,
+        "total_tokens": 313,
+        "total_time": 0.097019279,
+        "completion_tokens_details": {
+          "reasoning_tokens": 15
+        }
+      },
+      "error": null,
+      "elapsedMs": 151
+    },
+    {
+      "id": "B05",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 580,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "**Study Guide: Cellular Respiration Stages & ATP Yields**  \n*(Based solely on the provided BIO105 notes – excerpt S1)*\n\n| Stage | Location | Key Products | Net ATP Yield (per glucose) |\n|-------|----------|--------------|-----------------------------|\n| **Glycolysis** | Cytosol | 2 ATP (net), 2 NADH, 2 pyruvate | **2 ATP** |\n| **Citric Acid Cycle (Krebs Cycle)** | Mitochondrial matrix | 2 ATP (or GTP), 6 NADH, 2 FADH₂ | **2 ATP** |\n| **Oxidative Phosphorylation** | Inner mitochondrial membrane | ~26–28 ATP (from NADH/FADH₂) | **26–28 ATP** |\n\n### Total ATP Yield\n- **Glycolysis + Citric Acid Cycle + Oxidative Phosphorylation**  \n  - 2 ATP (glycolysis) + 2 ATP (CAC) + 26–28 ATP (OXPHOS)  \n  - **≈ 30–32 ATP per glucose** [S1].\n\n### Notes on the Process\n1. **Glycolysis** is the first step, occurring in the cytosol, and produces a net gain of 2 ATP molecules along with 2 NADH and 2 pyruvate per glucose molecule [S1].\n2. **Citric Acid Cycle** takes place in the mitochondrial matrix, generating 2 ATP (or GTP), 6 NADH, and 2 FADH₂ per glucose [S1].\n3. **Oxidative Phosphorylation** occurs at the inner mitochondrial membrane. In this simplified accounting, it typically yields about 26–28 ATP per glucose. When combined with the ATP from glycolysis and the citric acid cycle, the overall yield is approximately 30–32 ATP per glucose [S1].\n\nThis guide summarizes the three main stages of cellular respiration and their ATP yields as described in the provided course notes.",
+      "usage": {
+        "queue_time": 0.003321792,
+        "prompt_tokens": 329,
+        "prompt_time": 0.020272606,
+        "completion_tokens": 460,
+        "completion_time": 0.522356405,
+        "total_tokens": 789,
+        "total_time": 0.542629011,
+        "completion_tokens_details": {
+          "reasoning_tokens": 7
+        }
+      },
+      "error": null,
+      "elapsedMs": 602
+    },
+    {
+      "id": "B06",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 132,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The available course excerpts do not provide any information about the rotational inertia of a solid cylinder rolling down an incline. Therefore, this fact is not established by the material provided.",
+      "usage": {
+        "queue_time": 0.065595482,
+        "prompt_tokens": 224,
+        "prompt_time": 0.015470738,
+        "completion_tokens": 63,
+        "completion_time": 0.069217485,
+        "total_tokens": 287,
+        "total_time": 0.084688223,
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        }
+      },
+      "error": null,
+      "elapsedMs": 205
+    },
+    {
+      "id": "B06",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 791,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The available course excerpts do not provide any information about the rotational inertia of a solid cylinder rolling down an incline. Therefore, this fact is not established by the provided material.",
+      "usage": {
+        "queue_time": 0.003922688,
+        "prompt_tokens": 392,
+        "prompt_time": 0.014942555,
+        "completion_tokens": 63,
+        "completion_time": 0.073350697,
+        "total_tokens": 455,
+        "total_time": 0.088293252,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        }
+      },
+      "error": null,
+      "elapsedMs": 142
+    },
+    {
+      "id": "B07",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 171,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "I’m sorry, but the available course excerpts do not provide information about the carbon‑carbon triple bond length in acetylene. The excerpt you provided (S1) discusses the double bond length in ethylene, not the triple bond in acetylene.",
+      "usage": {
+        "queue_time": 0.003024364,
+        "prompt_tokens": 220,
+        "prompt_time": 0.010873037,
+        "completion_tokens": 81,
+        "completion_time": 0.090802076,
+        "total_tokens": 301,
+        "total_time": 0.101675113,
+        "completion_tokens_details": {
+          "reasoning_tokens": 22
+        }
+      },
+      "error": null,
+      "elapsedMs": 183
+    },
+    {
+      "id": "B07",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 548,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The available course excerpts do not provide any information about the carbon‑carbon triple bond length in acetylene. Therefore, this fact is not established by the provided material.",
+      "usage": {
+        "queue_time": 0.003018862,
+        "prompt_tokens": 310,
+        "prompt_time": 0.004967996,
+        "completion_tokens": 64,
+        "completion_time": 0.078910207,
+        "total_tokens": 374,
+        "total_time": 0.083878203,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 22
+        }
+      },
+      "error": null,
+      "elapsedMs": 138
+    },
+    {
+      "id": "B08",
+      "variant": "baseline",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 181,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The biology notes provided (excerpt [S1]) describe glycolysis and related metabolic steps, but they do not contain any information about the standard enthalpy of combustion of glucose. Therefore, this fact is not established by the available material.",
+      "usage": {
+        "queue_time": 0.002932553,
+        "prompt_tokens": 239,
+        "prompt_time": 0.012488135,
+        "completion_tokens": 81,
+        "completion_time": 0.085829341,
+        "total_tokens": 320,
+        "total_time": 0.098317476,
+        "completion_tokens_details": {
+          "reasoning_tokens": 24
+        }
+      },
+      "error": null,
+      "elapsedMs": 160
+    },
+    {
+      "id": "B08",
+      "variant": "fixed",
+      "model": "openai/gpt-oss-20b",
+      "evidenceChars": 580,
+      "http": 200,
+      "returnedModel": "openai/gpt-oss-20b",
+      "answer": "The biology notes provided do not contain any information about the standard enthalpy of combustion of glucose. Therefore, this fact is not established by the available material.",
+      "usage": {
+        "queue_time": 0.00287406,
+        "prompt_tokens": 330,
+        "prompt_time": 0.009846746,
+        "completion_tokens": 45,
+        "completion_time": 0.048427733,
+        "total_tokens": 375,
+        "total_time": 0.058274479,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4
+        }
+      },
+      "error": null,
+      "elapsedMs": 114
+    }
+  ]
+}
