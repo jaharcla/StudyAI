@@ -285,7 +285,19 @@ export async function getDocumentFile(db: Database.Database, courseId: string, d
 
 export function retrieveCourseDocuments(db: Database.Database, courseId: string, query: string, limit = 8): RetrievalResult {
   if (!courseId?.trim() || !query?.trim()) return { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId: courseId ?? "", results: [] };
-  const results = searchDocuments(db, courseId, query, limit);
+  // FTS snippets are for search previews, not the evidence the tutor reasons over.
+  // Resolve each hit to its exact indexed chunk (normally at most 1,200 characters).
+  // Keep the aggregate bounded so broader evidence does not swamp the tutor frame.
+  const results: DocumentSearchResult[] = [];
+  let remaining = 9_600;
+  for (const hit of searchDocuments(db, courseId, query, limit)) {
+    const location = getDocumentLocation(db, hit.sourceRef, courseId);
+    if (!location?.content.trim()) continue;
+    const excerpt = location.content.slice(0, 1_200);
+    if (excerpt.length > remaining) break;
+    results.push({ ...hit, excerpt });
+    remaining -= excerpt.length;
+  }
   return results.length
     ? { status: "evidence", message: "Candidate excerpts found; verify each excerpt before using it as an answer.", courseId, results }
     : { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId, results: [] };

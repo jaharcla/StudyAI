@@ -1,0 +1,5 @@
+PHYS101 — Inclined plane (synthetic benchmark notes)
+Section 1. For a block on a 30 degree incline, the downhill gravitational component is m g sin(theta) and the normal force is m g cos(theta), assuming no other perpendicular force.
+Section 2. For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill component is 19.6 N, the normal force is about 33.95 N, and the kinetic friction magnitude is about 8.49 N uphill. Net downhill acceleration is about 2.78 m/s^2.
+Section 3. The coefficient of static friction is 0.40. A block initially at rest stays at rest if tan(theta) <= 0.40, so the maximum angle is approximately 21.8 degrees, under the assumptions above.
+Section 4. Rotational inertia and air drag are omitted in this module.

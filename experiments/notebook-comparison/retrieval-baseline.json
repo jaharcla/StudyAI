@@ -1,0 +1,174 @@
+{
+  "note": "Retrieval-only check; complete section coverage is a strict proxy, not answer quality or NotebookLM results. Missing-topic cases may legitimately retrieve related material.",
+  "corpus": {
+    "phys101": "3185719f9bf71d1edbbb234138e2c3318923ca111a654029de36f82fb2b3d374",
+    "chem102": "6f004e612ecf94b5140a747f121c86dbe4453d4b5ca962b780fa614eb01a203d",
+    "bio105": "4d4c88b92f1ff3e80ec7465928052d8f3555885b8a35b17c2c9fd409a1797780"
+  },
+  "results": [
+    {
+      "id": "B01",
+      "course": "phys101",
+      "status": "evidence",
+      "requiredSections": [
+        2
+      ],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": false,
+      "sources": [
+        {
+          "filename": "phys101.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "…force.\nSection 2. For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill…",
+          "exactChunk": "PHYS101 — Inclined plane (synthetic benchmark notes)\nSection 1. For a block on a 30 degree incline, the downhill gravitational component is m g sin(theta) and the normal force is m g cos(theta), assuming no other perpendicular force.\nSection 2. For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill component is 19.6 N, the normal force is about 33.95 N, and the kinetic friction magnitude is about 8.49 N uphill. Net downhill acceleration is about 2.78 m/s^2.\nSection 3. The coefficient of static friction is 0.40. A block initially at rest stays at rest if tan(theta) <= 0.40, so the maximum angle is approximately 21.8 degrees, under the assumptions above.\nSection 4. Rotational inertia and air drag are omitted in this module."
+        }
+      ]
+    },
+    {
+      "id": "B02",
+      "course": "phys101",
+      "status": "evidence",
+      "requiredSections": [
+        3
+      ],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": false,
+      "sources": [
+        {
+          "filename": "phys101.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "…A block initially at rest stays at rest if tan(theta) <= 0.40, so the maximum angle is approximately 21.8 degrees, under the assumptions above.\nSection 4…",
+          "exactChunk": "PHYS101 — Inclined plane (synthetic benchmark notes)\nSection 1. For a block on a 30 degree incline, the downhill gravitational component is m g sin(theta) and the normal force is m g cos(theta), assuming no other perpendicular force.\nSection 2. For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill component is 19.6 N, the normal force is about 33.95 N, and the kinetic friction magnitude is about 8.49 N uphill. Net downhill acceleration is about 2.78 m/s^2.\nSection 3. The coefficient of static friction is 0.40. A block initially at rest stays at rest if tan(theta) <= 0.40, so the maximum angle is approximately 21.8 degrees, under the assumptions above.\nSection 4. Rotational inertia and air drag are omitted in this module."
+        }
+      ]
+    },
+    {
+      "id": "B03",
+      "course": "chem102",
+      "status": "evidence",
+      "requiredSections": [
+        2,
+        3
+      ],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": false,
+      "sources": [
+        {
+          "filename": "chem102.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "…from side-by-side unhybridized p orbital overlap. The pi bond restricts rotation around the carbon-carbon bond.\nSection 3. The carbon-carbon double bond length in ethylene…",
+          "exactChunk": "CHEM102 — Ethylene bonding (synthetic benchmark notes)\nSection 1. Each carbon in ethylene (C2H4) is sp2 hybridized with trigonal planar geometry and approximately 120 degree bond angles.\nSection 2. The carbon-carbon double bond comprises one sigma bond from head-on sp2 overlap and one pi bond from side-by-side unhybridized p orbital overlap. The pi bond restricts rotation around the carbon-carbon bond.\nSection 3. The carbon-carbon double bond length in ethylene is approximately 134 pm; the single bond length in ethane is approximately 154 pm."
+        }
+      ]
+    },
+    {
+      "id": "B04",
+      "course": "bio105",
+      "status": "evidence",
+      "requiredSections": [
+        1,
+        3
+      ],
+      "fullyVisibleSections": [
+        1
+      ],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": false,
+      "sources": [
+        {
+          "filename": "bio105.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric…",
+          "exactChunk": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric acid cycle occurs in the mitochondrial matrix, producing 2 ATP (or GTP), 6 NADH and 2 FADH2 per glucose.\nSection 3. Oxidative phosphorylation occurs at the inner mitochondrial membrane and typically produces about 26–28 ATP per glucose in this simplified accounting. Including glycolysis and the citric acid cycle gives about 30–32 ATP per glucose. Pyruvate oxidation is not detailed in this module."
+        }
+      ]
+    },
+    {
+      "id": "B05",
+      "course": "bio105",
+      "status": "evidence",
+      "requiredSections": [
+        1,
+        2,
+        3
+      ],
+      "fullyVisibleSections": [
+        1
+      ],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": false,
+      "sources": [
+        {
+          "filename": "bio105.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric…",
+          "exactChunk": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric acid cycle occurs in the mitochondrial matrix, producing 2 ATP (or GTP), 6 NADH and 2 FADH2 per glucose.\nSection 3. Oxidative phosphorylation occurs at the inner mitochondrial membrane and typically produces about 26–28 ATP per glucose in this simplified accounting. Including glycolysis and the citric acid cycle gives about 30–32 ATP per glucose. Pyruvate oxidation is not detailed in this module."
+        }
+      ]
+    },
+    {
+      "id": "B06",
+      "course": "phys101",
+      "status": "evidence",
+      "requiredSections": [
+        4
+      ],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": false,
+      "abstentionCase": true,
+      "sources": [
+        {
+          "filename": "phys101.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "…For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill component is 19…",
+          "exactChunk": "PHYS101 — Inclined plane (synthetic benchmark notes)\nSection 1. For a block on a 30 degree incline, the downhill gravitational component is m g sin(theta) and the normal force is m g cos(theta), assuming no other perpendicular force.\nSection 2. For a 4.0 kg block sliding down the incline with g = 9.8 m/s^2 and kinetic friction coefficient 0.25, the downhill component is 19.6 N, the normal force is about 33.95 N, and the kinetic friction magnitude is about 8.49 N uphill. Net downhill acceleration is about 2.78 m/s^2.\nSection 3. The coefficient of static friction is 0.40. A block initially at rest stays at rest if tan(theta) <= 0.40, so the maximum angle is approximately 21.8 degrees, under the assumptions above.\nSection 4. Rotational inertia and air drag are omitted in this module."
+        }
+      ]
+    },
+    {
+      "id": "B07",
+      "course": "chem102",
+      "status": "evidence",
+      "requiredSections": [],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": null,
+      "abstentionCase": true,
+      "sources": [
+        {
+          "filename": "chem102.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "…The pi bond restricts rotation around the carbon-carbon bond.\nSection 3. The carbon-carbon double bond length in ethylene is approximately 134 pm; the single bond length…",
+          "exactChunk": "CHEM102 — Ethylene bonding (synthetic benchmark notes)\nSection 1. Each carbon in ethylene (C2H4) is sp2 hybridized with trigonal planar geometry and approximately 120 degree bond angles.\nSection 2. The carbon-carbon double bond comprises one sigma bond from head-on sp2 overlap and one pi bond from side-by-side unhybridized p orbital overlap. The pi bond restricts rotation around the carbon-carbon bond.\nSection 3. The carbon-carbon double bond length in ethylene is approximately 134 pm; the single bond length in ethane is approximately 154 pm."
+        }
+      ]
+    },
+    {
+      "id": "B08",
+      "course": "bio105",
+      "status": "evidence",
+      "requiredSections": [],
+      "fullyVisibleSections": [],
+      "allRequiredSectionsVisible": null,
+      "abstentionCase": true,
+      "sources": [
+        {
+          "filename": "bio105.txt",
+          "unit": 1,
+          "chunk": 0,
+          "excerpt": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric…",
+          "exactChunk": "BIO105 — Cellular respiration (synthetic benchmark notes)\nSection 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.\nSection 2. The citric acid cycle occurs in the mitochondrial matrix, producing 2 ATP (or GTP), 6 NADH and 2 FADH2 per glucose.\nSection 3. Oxidative phosphorylation occurs at the inner mitochondrial membrane and typically produces about 26–28 ATP per glucose in this simplified accounting. Including glycolysis and the citric acid cycle gives about 30–32 ATP per glucose. Pyruvate oxidation is not detailed in this module."
+        }
+      ]
+    }
+  ]
+}

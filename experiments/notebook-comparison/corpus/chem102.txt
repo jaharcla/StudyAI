@@ -1,0 +1,4 @@
+CHEM102 — Ethylene bonding (synthetic benchmark notes)
+Section 1. Each carbon in ethylene (C2H4) is sp2 hybridized with trigonal planar geometry and approximately 120 degree bond angles.
+Section 2. The carbon-carbon double bond comprises one sigma bond from head-on sp2 overlap and one pi bond from side-by-side unhybridized p orbital overlap. The pi bond restricts rotation around the carbon-carbon bond.
+Section 3. The carbon-carbon double bond length in ethylene is approximately 134 pm; the single bond length in ethane is approximately 154 pm.

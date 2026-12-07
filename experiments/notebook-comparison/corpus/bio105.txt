@@ -1,0 +1,4 @@
+BIO105 — Cellular respiration (synthetic benchmark notes)
+Section 1. Glycolysis occurs in the cytosol, producing net 2 ATP, 2 NADH and 2 pyruvate per glucose.
+Section 2. The citric acid cycle occurs in the mitochondrial matrix, producing 2 ATP (or GTP), 6 NADH and 2 FADH2 per glucose.
+Section 3. Oxidative phosphorylation occurs at the inner mitochondrial membrane and typically produces about 26–28 ATP per glucose in this simplified accounting. Including glycolysis and the citric acid cycle gives about 30–32 ATP per glucose. Pyruvate oxidation is not detailed in this module.

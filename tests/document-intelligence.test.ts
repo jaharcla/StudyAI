@@ -94,6 +94,20 @@ describe("document intelligence", () => {
     expect(listDocuments(db, "chem-120", "conserved").results.length).toBeGreaterThan(0);
   });
 
+  it("returns exact bounded chunks to the tutor, not short FTS preview snippets", async () => {
+    const text = "uniquegradientmarker " + "Context about the mechanism and its assumptions. ".repeat(12) + "The final measured value is 42 units.";
+    await importDocuments(db, "chem-120", [{ name: "long-evidence.txt", bytes: Buffer.from(text) }], storage);
+    const preview = searchDocuments(db, "chem-120", "uniquegradientmarker")[0];
+    expect(preview.excerpt).not.toContain("42 units");
+    const result = retrieveCourseDocuments(db, "chem-120", "uniquegradientmarker");
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0].sourceRef).toBe(preview.sourceRef);
+    expect(result.results[0].excerpt).toBe(getDocumentLocation(db, preview.sourceRef, "chem-120")?.content);
+    expect(result.results[0].excerpt).toContain("42 units");
+    expect(result.results[0].excerpt.length).toBeLessThanOrEqual(1200);
+    expect(retrieveCourseDocuments(db, "biol-130", "uniquegradientmarker").results).toEqual([]);
+  });
+
   it("returns per-file errors, detects duplicates, and deletes indexed documents", async () => {
     const bytes = new TextEncoder().encode("Stable duplicate content");
     const results = await importDocumentsIndividually(db, "chem-120", [
