@@ -344,22 +344,24 @@ function projectQuickdrawContext(value: unknown, labels: Map<string, string>): R
         ...(typeof stroke.pointCount === "number" ? { pointCount: stroke.pointCount } : {}),
         ...([bounds.x, bounds.y, bounds.w, bounds.h].every((value) => typeof value === "number")
           ? { bounds: [bounds.x, bounds.y, bounds.w, bounds.h] } : {}),
-        observation: "A drawn mark: use its position and the nearest labels to interpret it; do not treat it as meaningless.",
+        observation: "Untranscribed drawn mark: use its position and nearby labels as clues, but distinguish tentative interpretation from recognized text.",
       };
     }
     if (type === "text" || type === "note") return { kind: "text label", text: text ?? "" };
     if (type === "geo") return { kind: "shape", geometry: string(shape.geometry) ?? "shape" };
     const arrow = record(shape.arrow);
-    const directional = type === "arrow" || type === "line";
+    const segment = type === "arrow" || type === "line";
     const from = finitePoint(arrow.from), to = finitePoint(arrow.to);
-    const direction = directional ? arrowDirection(arrow.from, arrow.to) : undefined;
-    const angle = directional && from && to ? Math.round(directionAngleDegrees(from, to) * 10) / 10 : undefined;
+    const direction = type === "arrow" ? arrowDirection(arrow.from, arrow.to) : undefined;
+    // Keep the signed geometric angle for math, but a plain line has no force direction.
+    const angle = segment && from && to ? Math.round(directionAngleDegrees(from, to) * 10) / 10 : undefined;
     return {
       kind: type,
+      ...(type === "line" ? { arrowhead: false, directionStatus: "Undirected line; endpoint order and signed angle describe geometry, not a force direction." } : {}),
       ...(direction ? { direction } : {}),
       ...(angle !== undefined ? { angleFromHorizontalDegrees: angle, verticalOrientation: verticalOrientation(angle) } : {}),
       ...(Number(arrow.bend) ? { curved: true } : {}),
-      ...(typeof arrow.length === "number" ? { length: Math.round(arrow.length) } : {}),
+      ...(typeof arrow.length === "number" ? { length: Math.round(arrow.length), lengthBasis: "screen units, not physical magnitude" } : {}),
       ...(string(arrow.label) ? { label: string(arrow.label) } : {}),
       ...(Array.isArray(arrow.labels) ? { labels: list(arrow.labels).map((label) => { const item = record(label); return { text: string(item.text) ?? "", confidence: typeof item.confidence === "number" ? item.confidence : null }; }) } : {}),
       ...(Array.isArray(arrow.startAttached) ? { startAttached: list(arrow.startAttached).map((attachment) => { const item = record(attachment); return { kind: string(item.kind) ?? "unknown", ...(string(item.label) ? { label: string(item.label) } : {}), confidence: typeof item.confidence === "number" ? item.confidence : null }; }) } : {}),

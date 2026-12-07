@@ -152,7 +152,7 @@ export async function generateStudioArtifact(
   if (input.kind === "practice" && input.practiceType !== "cards" && "questions" in content) {
     const produced = content.questions.length;
     if (produced > 0 && produced < input.count) {
-      content.note = `This lesson's sources supported ${produced} grounded question${produced === 1 ? "" : "s"}, so the test is shorter than ${input.count}. Nothing was invented.`;
+      content.note = `Generated ${produced} question${produced === 1 ? "" : "s"} with valid source references, so the test is shorter than ${input.count}. Review each answer against its cited material.`;
     }
   }
   const refs = [...new Set(collectRefs(content))];

@@ -212,14 +212,16 @@ describe("practice test length and shape", () => {
     expect(content.note).toBeUndefined();
   });
 
-  it("says plainly when the sources support fewer questions instead of inventing items", async () => {
+  it("reports a shorter test without promising factual verification", async () => {
     const generator: StudioGenerator = async () => ({ cards: [], questions: Array.from({ length: 6 }, (_, index) => quizQuestion(index)) });
     const artifact = await generateStudioArtifact(db, { courseId: COURSE, lessonId: LESSON, kind: "practice", focus: "equilibrium", practiceType: "quiz" }, generator);
     const content = artifact.content as { questions: unknown[]; note?: string };
     expect(content.questions).toHaveLength(6);
     expect(content.note).toMatch(/6/);
     expect(content.note).toMatch(/shorter/);
-    expect(content.note).toMatch(/Nothing was invented/);
+    expect(content.note).toMatch(/valid source references/);
+    expect(content.note).toMatch(/Review each answer/);
+    expect(content.note).not.toMatch(/Nothing was invented/);
   });
 
   it("drops questions that are not exactly four distinct choices and reports the shortfall", async () => {

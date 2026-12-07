@@ -176,6 +176,17 @@ describe("Tutor semantic canvas context", () => {
     expect(projected).toContain('"boardId":"board-17"');
   });
 
+  it("does not turn an unheaded connector into a directed force", () => {
+    const value = { selected: [], visible: [
+      { id: "line", type: "line", arrow: { from: { x: 0, y: 0 }, to: { x: 90, y: 0 }, length: 90 } },
+      { id: "arrow", type: "arrow", arrow: { from: { x: 0, y: 0 }, to: { x: 90, y: 0 }, length: 90 } },
+    ], nearbyObjects: [], spatialRelationships: [] };
+    const projected = projectTutorContexts([{ description: "Active canvas scene", value }], false)[0].value as { visible: Array<Record<string, unknown>> };
+    expect(projected.visible[0]).toMatchObject({ kind: "line", arrowhead: false, angleFromHorizontalDegrees: 0, lengthBasis: "screen units, not physical magnitude" });
+    expect(projected.visible[0]).not.toHaveProperty("direction");
+    expect(projected.visible[1]).toMatchObject({ kind: "arrow", direction: "right" });
+  });
+
   it("keeps observations separate from uncertain interpretations", () => {
     const contexts = projectTutorContexts([{ description: "StudyAI canvas analysis result", value: {
       analysisStatus: "complete",
