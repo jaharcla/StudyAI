@@ -1,0 +1,37 @@
+[
+  {
+    "case": 0,
+    "raw": "diagram flowchart dir=LR\nnode n1 process \"DNA\"\nnode n2 process \"RNA\"\nnode n3 process \"Protein\"\nedge n1 n2\nedge n2 n3",
+    "node_f1": 1,
+    "edge_f1": 1,
+    "suite": "vision.json"
+  },
+  {
+    "case": 1,
+    "raw": "diagram flowchart dir=TB\nnode n1 process \"Glucose\"\nnode n2 process \"Pyruvate\"\nnode n3 process \"Lactate\"\nnode n4 process \"Acetyl CoA\"\nedge n1 n2\nedge n2 n3\nedge n2 n4",
+    "node_f1": 1,
+    "edge_f1": 1,
+    "suite": "vision.json"
+  },
+  {
+    "case": 0,
+    "raw": "diagram flowchart dir=BT\nnode n1 process \"Energy\"\nnode n2 process \"Glucose\"\nnode n3 process \"ADP\"\nnode n4 process \"ATP\"\nedge n1 n2\nedge n2 n4\nedge n3 n1\nedge n4 n3",
+    "node_f1": 1,
+    "edge_f1": 1,
+    "suite": "vision-stress.json"
+  },
+  {
+    "case": 1,
+    "raw": "diagram flowchart dir=TB\nnode n1 process \"Stimulus\"\nnode n2 process \"Receptor\"\nnode n3 process \"Signal A\"\nnode n4 process \"Signal B\"\nnode n5 process \"Response\"\nedge n1 n2\nedge n2 n3\nedge n2 n4\nedge n3 n5\nedge n4 n5",
+    "node_f1": 1,
+    "edge_f1": 1,
+    "suite": "vision-stress.json"
+  },
+  {
+    "case": 2,
+    "raw": "diagram graph dir=TB\nnode n1 box \"Glucose\"\nnode n2 box \"Pyruvate\"\nnode n3 box \"Lactate\"\nnode n4 box \"Acetyl CoA\"\nedge n1 n2\nedge n2 n3\nedge n2 n4",
+    "node_f1": 1,
+    "edge_f1": 1,
+    "suite": "vision-stress.json"
+  }
+]
