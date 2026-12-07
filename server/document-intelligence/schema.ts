@@ -19,6 +19,13 @@ export function initializeDocumentIntelligenceSchema(db: Database.Database): voi
       chunk_index INTEGER NOT NULL, content TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS di_chunks_course_doc_idx ON di_chunks(course_id, document_id);
+    CREATE TABLE IF NOT EXISTS di_chunk_embeddings (
+      chunk_id INTEGER NOT NULL REFERENCES di_chunks(id) ON DELETE CASCADE,
+      model_id TEXT NOT NULL, content_hash TEXT NOT NULL,
+      dimensions INTEGER NOT NULL CHECK(dimensions BETWEEN 1 AND 4096),
+      vector BLOB NOT NULL CHECK(length(vector)=dimensions*4),
+      PRIMARY KEY(chunk_id, model_id)
+    );
     CREATE VIRTUAL TABLE IF NOT EXISTS di_chunk_search USING fts5(content, content='di_chunks', content_rowid='id', tokenize='unicode61');
     CREATE TRIGGER IF NOT EXISTS di_chunks_ai AFTER INSERT ON di_chunks BEGIN
       INSERT INTO di_chunk_search(rowid, content) VALUES (new.id, new.content);
