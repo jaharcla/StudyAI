@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+
+const dsl = 'diagram flowchart dir=LR\nnode n1 process "DNA"\nnode n2 process "RNA"\nedge n1 n2';
+
+test("recognized diagram import is review-gated and persists editable shapes", async ({ page }) => {
+  test.setTimeout(120_000);
+  const {course,lesson}=await createCourseWithLesson(page.request,`Recognized diagram ${Date.now()}`,"Genetics");
+  await page.goto("/",{waitUntil:"domcontentloaded"});
+  await selectCourseOnPage(page,course.title);
+  const scrim=page.locator(".sidebar-scrim");
+  if(await scrim.isVisible()) await scrim.click();
+  const query=`course=${course.id}&lesson=${lesson.id}`;
+  const url=`/api/canvases?${query}`;
+  await expect.poll(async()=>((await (await page.request.get(url)).json()) as {id:string}[]).length,{timeout:30_000}).toBeGreaterThan(0);
+  const [board]=await (await page.request.get(url)).json() as {id:string}[];
+  const saved=async()=>await (await page.request.get(`/api/canvases/${board.id}?${query}`)).json() as {revision:number;document:string};
+  await expect(page.getByTestId("board-file-menu")).toBeVisible();
+  const before=await saved();
+  const input=page.locator('input[type="file"][accept=".txt,.dsl,text/plain"]');
+  const region=page.getByRole("region",{name:"QuickDraw AI proposal"});
+  await input.setInputFiles({name:"bad.dsl",mimeType:"text/plain",buffer:Buffer.from("not a diagram")});
+  await expect.poll(async()=>input.evaluate(el=>(el as HTMLInputElement).value)).toBe("");
+  await expect(region).toHaveCount(0);
+  expect(await saved()).toEqual(before);
+  await input.setInputFiles({name:"diagram.dsl",mimeType:"text/plain",buffer:Buffer.from(dsl)});
+  await expect(region).toBeVisible();
+  await expect(region).toContainText("DNA, RNA");
+  await expect(region).toContainText(/unverified/i);
+  expect(await saved()).toEqual(before);
+  await region.getByRole("button",{name:"Apply canvas proposal"}).click();
+  await expect(region).toHaveCount(0,{timeout:20_000});
+  await expect.poll(async()=>(await saved()).revision,{timeout:20_000}).toBe(before.revision+1);
+  const after=await saved();
+  const readRecords=(value:string)=>Object.values(JSON.parse(value).snapshot.document.store) as Array<{id:string;type:string;props?:{label?:string}}>;
+  const priorIds=new Set(readRecords(before.document).map(x=>x.id));
+  const added=readRecords(after.document).filter(x=>!priorIds.has(x.id));
+  expect(added.filter(x=>x.type==="geo").map(x=>x.props?.label)).toEqual(expect.arrayContaining(["DNA","RNA"]));
+  expect(added.filter(x=>x.type==="arrow")).toHaveLength(1);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await expect.poll(async()=>(await saved()).revision).toBe(after.revision);
+  expect(readRecords((await saved()).document)).toEqual(readRecords(after.document));
+});

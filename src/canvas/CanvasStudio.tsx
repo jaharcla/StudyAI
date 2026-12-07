@@ -12,6 +12,9 @@ import { analyzePhysicsFreeBodyDiagram } from "./physics";
 import { lineGeometry, resolveScene, withLineEndpoints } from "./scene";
 import { stableJson } from "./stable-json";
 import { compileExpression, evaluateScientificObjects } from "./expressions";
+import { importTadpoleGraph } from "./ai/tadpole-import";
+import { compileTeachingScene } from "./ai/teaching-scene";
+import { proposeCanvasAction } from "./ai/canvas-actions";
 import { GroundingBadges, objectTitle } from "./SceneGlyph";
 import { applyArtifactBriefProposal, applyCanvasProposal, applyCanvasObjectProposal, canvasEditSchema, canvasObjectCreateSchema, MathProposalValidationError, moleculeProposalSchema, proposeArtifactBrief, proposeCanvasEdit, proposeCanvasObject, proposeMolecule, type ArtifactBriefProposal, type CanvasObjectProposal, type CanvasProposal } from "./tutor";
 import { Atom, BookOpen, ChevronDown, Download, FileText, FolderOpen, Link2, ListChecks, MoreHorizontal, Plus, Redo2, Search, Tag, Trash2, Undo2, Upload, X } from "lucide-react";
@@ -1180,6 +1183,50 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     if (blob) download(blob, `${safeName(activeBoard?.name ?? "canvas")}.png`);
   }, [activeBoard?.name]);
 
+  const recognizedDiagramRef = useRef<HTMLInputElement>(null);
+  const diagramImportBusy = useRef(false);
+  const diagramImportBlocked = useRef(false);
+  diagramImportBlocked.current = Boolean(loading || proposalBusy || proposal || shapeProposal || objectProposal || artifactProposal || saveConflict);
+
+  const importRecognizedDiagram = useCallback(async (file?: File) => {
+    if (!file || diagramImportBusy.current) return;
+    diagramImportBusy.current = true;
+    try {
+      if (file.size > 16_000) throw new Error("Recognized diagram exceeds import size limit.");
+      const board = boardRef.current;
+      const editor = editorRef.current;
+      if (!board || !editor) throw new Error("The active board is not ready.");
+      if (diagramImportBlocked.current || conflictedBoards.current.has(board.id)) throw new Error("Resolve the current proposal or save conflict before importing.");
+      const sequence = loadSequence.current;
+      const base = structuredClone(currentDocument());
+      const dsl = await file.text();
+      const { scene, warnings } = importTadpoleGraph(dsl, { boardId: board.id });
+      const assertUnchanged = () => {
+        if (diagramImportBlocked.current || conflictedBoards.current.has(board.id) || sequence !== loadSequence.current || boardRef.current?.id !== board.id || editorRef.current !== editor || stableJson(currentDocument()) !== stableJson(base)) throw new Error("The board changed or a proposal is pending. Finish the current action and try again.");
+      };
+      assertUnchanged();
+      // Wait for writes already queued; do not create an extra save for an import preview.
+      // If autosave has not yet persisted the current board, the authoritative read rejects.
+      await saveQueue.current;
+      assertUnchanged();
+      const authoritative = await readAuthoritativeBoard(board);
+      assertUnchanged();
+      const bounds = editor.viewportPageBounds();
+      const batch = compileTeachingScene(scene, {
+        occupancy: [...boardOccupancy(editor.store), ...objectOccupancy(base.objects)],
+        viewport: { x: bounds.x, y: bounds.y, width: bounds.w, height: bounds.h },
+      });
+      const nextProposal = proposeCanvasAction(editor.store, board.id, batch, authoritative.revision);
+      setShapeProposal({ ...nextProposal, description: `Recognized diagram: ${scene.nodes.map(node => node.label).join(", ")}. ${scene.edges.length} directed connections. ${warnings.join(" ")}` });
+      onStatus("Diagram ready for review. Nothing has been added yet.");
+      setBoardFileOpen(false);
+    } catch (error) {
+      onStatus(error instanceof Error ? error.message : "Recognized diagram import failed");
+    } finally {
+      diagramImportBusy.current = false;
+      if (recognizedDiagramRef.current) recognizedDiagramRef.current.value = "";
+    }
+  }, [currentDocument, onStatus, readAuthoritativeBoard]);
   const importJson = useCallback(async (file?: File) => {
     if (!file) return;
     try {
@@ -1281,9 +1328,11 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
         <button className="icon-button" title="Redo" aria-label="Redo canvas change" disabled={!undoState.canRedo} onClick={redo}><Redo2 size={15} /></button>
         <button className="icon-button" data-testid="board-file-menu" title="Board file actions" aria-label="Board file actions" aria-expanded={boardFileOpen} onClick={() => setBoardFileOpen((open) => !open)}><FolderOpen size={15} /></button>
         <input ref={importRef} hidden type="file" accept=".json,application/json" onChange={(event) => void importJson(event.target.files?.[0])} />
+        <input ref={recognizedDiagramRef} hidden type="file" accept=".txt,.dsl,text/plain" onChange={(event) => void importRecognizedDiagram(event.target.files?.[0])} />
       </div>
       {boardFileOpen && <div className="canvas-file-menu" role="group" aria-label="Board file actions">
         <button className="button-soft" aria-label="Import canvas JSON" onClick={() => importRef.current?.click()}><Upload size={14} />Import JSON</button>
+        <button className="button-soft" aria-label="Import recognized diagram" title="Import recognized diagram text (.txt or .dsl); image recognition is not included yet" onClick={() => recognizedDiagramRef.current?.click()}><Upload size={14} />Import recognized diagram</button>
         <button className="button-soft" aria-label="Export canvas JSON" onClick={exportJson}><Download size={14} />Export JSON</button>
         <button className="button-soft" aria-label="Export board image" onClick={() => void exportPng()}><FileText size={15} />Export image</button>
       </div>}
