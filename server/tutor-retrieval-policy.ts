@@ -50,6 +50,7 @@ export function requestsCanvasAction(query: string): boolean {
  * which tools are named in the system prompt.
  */
 const TOOL_ROUTES: Array<{ test: RegExp; names: string[] }> = [
+  { test: /\b(?:directed path|path from|reachable|reachability|incoming|outgoing|upstream|downstream|left of|right of|above|below|overlap(?:ping|s)?|connected to)\b/i, names: ["query_canvas_native", "get_canvas_scene", "search_canvas_evidence"] },
   { test: /\b(?:handwriting|handwritten|ink|transcribe|read the (?:writing|ink|text))\b/i, names: ["read_canvas_ink"] },
   { test: /\b(?:near|overlap(?:ping|s)?|spatial|nearby|adjacent|connected to|relationship between)\b/i, names: ["get_canvas_scene"] },
   { test: /\b(?:shape|shapes|arrow|arrows|line|lines|text box|rectangle|ellipse|highlight|select)\b/i, names: ["get_canvas_state", "propose_canvas_action"] },
@@ -85,7 +86,7 @@ export function recommendedToolsForQuery(query: string, available: readonly stri
   // noun (for example "vector" routing to propose_scientific_object).
   for (const name of [
     "propose_canvas_edit", "propose_canvas_action", "propose_scientific_object",
-    "propose_molecule", "get_canvas_state", "get_canvas_scene", "read_canvas_ink",
+    "propose_molecule", "query_canvas_native", "get_canvas_state", "get_canvas_scene", "read_canvas_ink",
     "search_canvas_evidence", "describe_canvas", "search_course_documents", "make_library_artifact",
   ]) {
     if (present.has(name) && new RegExp(`\\b${name}\\b`, "i").test(query)) found.push(name);
