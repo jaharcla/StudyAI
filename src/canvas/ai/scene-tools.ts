@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inkLinkStatuses } from "./scene-context.js";
 import type { CanvasSceneEdge, CanvasSceneGraph, CanvasSceneNode } from "../spatial/types.js";
 
 const idSchema = z.string().min(1).max(512);
@@ -112,7 +113,8 @@ export async function requestCanvasScene(scope: SceneScope, fetcher: typeof fetc
 export function boundedSceneSlice(graph: CanvasSceneGraph, options: { maxNodes?: number; nodeKinds?: readonly CanvasSceneNode["kind"][] } = {}) {
   const maxNodes = Math.max(1, Math.min(24, options.maxNodes ?? 24));
   const kinds = options.nodeKinds?.length ? new Set(options.nodeKinds) : null;
-  const nodes = graph.nodes.filter((node) => !kinds || kinds.has(node.kind)).slice(0, maxNodes);
+  const inkStatuses = inkLinkStatuses(graph);
+  const nodes = graph.nodes.filter((node) => !kinds || kinds.has(node.kind)).slice(0, maxNodes).map(node => node.kind === "stroke-group" ? { ...node, inkLinkStatus: inkStatuses.get(node.id) } : node);
   const ids = new Set(nodes.map((node) => node.id));
   const edges = graph.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to)).slice(0, 48);
   return {

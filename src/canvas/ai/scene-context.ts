@@ -2,6 +2,22 @@ import type { CanvasSceneGraph } from "../spatial/types.js";
 
 type SceneNode = CanvasSceneGraph["nodes"][number];
 type SceneBounds = SceneNode["bounds"];
+export type InkLinkStatus = "confirmed-label" | "unconfirmed-candidate" | "no-linked-text" | "unknown-incomplete";
+
+// Derive only from explicit revision-bound recognition edges, not proximity or raw ink.
+export function inkLinkStatuses(graph: CanvasSceneGraph): Map<string, InkLinkStatus> {
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const statuses = new Map<string, InkLinkStatus>();
+  for (const node of graph.nodes) if (node.kind === "stroke-group") statuses.set(node.id, graph.truncated ? "unknown-incomplete" : "no-linked-text");
+  for (const edge of graph.edges) {
+    if (edge.kind !== "recognizes" || !statuses.has(edge.to)) continue;
+    const candidate = nodes.get(edge.from);
+    if (!candidate?.text?.trim() || (candidate.kind !== "ocr-item" && candidate.kind !== "recognition-candidate")) continue;
+    if (candidate.verificationStatus === "confirmed" && edge.verificationStatus === "confirmed") statuses.set(edge.to, "confirmed-label");
+    else if (statuses.get(edge.to) !== "confirmed-label") statuses.set(edge.to, "unconfirmed-candidate");
+  }
+  return statuses;
+}
 
 const AMBIENT_MAX_CLUSTERS = 6;
 const AMBIENT_MAX_LABELS = 3;
@@ -36,6 +52,7 @@ export type CanvasSceneAIContext = {
     sourceRefs: string[];
     uncertaintyReasons: string[];
     groupOf: string | null;
+    inkLinkStatus?: InkLinkStatus;
   }>;
   edges: Array<{
     id: string;
@@ -141,6 +158,7 @@ export function buildCanvasSceneAIContext(
     if (!groupOf.has(edge.to)) groupOf.set(edge.to, edge.from);
   }
 
+  const inkStatuses = inkLinkStatuses(graph);
   const context: CanvasSceneAIContext = {
     scope: graph.scope,
     revision: graph.revision,
@@ -160,6 +178,7 @@ export function buildCanvasSceneAIContext(
       sourceRefs: node.sourceRefs.map((ref) => `${ref.scope}:${ref.id}`),
       uncertaintyReasons: node.uncertaintyReasons.slice(0, 16),
       groupOf: groupOf.get(node.id) ?? null,
+      ...(node.kind === "stroke-group" ? { inkLinkStatus: inkStatuses.get(node.id) } : {}),
     })),
     edges: graph.edges
       .filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to))

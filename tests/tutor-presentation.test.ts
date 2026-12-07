@@ -244,7 +244,7 @@ describe("Tutor semantic canvas context", () => {
       scene: {
         scope: { boardId: "board-17" },
         nodes: [
-          { id: "g:abc", kind: "stroke-group", text: null, verificationStatus: "derived", confidence: null, uncertaintyReasons: [] },
+          { id: "g:abc", kind: "stroke-group", inkLinkStatus: "unconfirmed-candidate", text: null, verificationStatus: "derived", confidence: null, uncertaintyReasons: [] },
           { id: "o:1", kind: "ocr-item", text: "F = ma", verificationStatus: "unconfirmed", confidence: 0.62, uncertaintyReasons: ["Ink transcription"] },
         ],
         edges: [{ id: "e:1", kind: "recognizes", from: "o:1", to: "g:1", distance: null }],
@@ -259,6 +259,7 @@ describe("Tutor semantic canvas context", () => {
     expect(projected).toContain("unconfirmed");
     expect(projected).toContain("0.62");
     expect(projected).toContain("g:abc");
+    expect(projected).toContain('"inkLinkStatus":"unconfirmed-candidate"');
     expect(projected).not.toContain("o:1");
   });
 

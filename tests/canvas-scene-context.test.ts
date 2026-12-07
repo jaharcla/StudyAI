@@ -77,6 +77,17 @@ describe("canvas scene AI context", () => {
     expect(context.edges.some((edge) => edge.kind === "recognizes" && edge.to.startsWith("g:"))).toBe(true);
   });
 
+  it("marks linked ink candidates without promoting them or inferring links", () => {
+    const base = graphWithOcrConflict();
+    const status = (g: CanvasSceneGraph) => buildCanvasSceneAIContext(g).nodes.find(n => n.id === "g:abc")?.inkLinkStatus;
+    expect(status(base)).toBe("unconfirmed-candidate");
+    expect(status({ ...base, edges: [] })).toBe("no-linked-text");
+    expect(status({ ...base, edges: [], truncated: true })).toBe("unknown-incomplete");
+    const confirmed = { ...base, nodes: base.nodes.map(n => n.id === "o:1" ? { ...n, verificationStatus: "confirmed" as const } : n), edges: base.edges.map(e => ({ ...e, verificationStatus: "confirmed" as const })) };
+    expect(status(confirmed)).toBe("confirmed-label");
+    expect(status({ ...base, nodes: base.nodes.map(n => n.id === "o:1" ? { ...n, text: null } : n) })).toBe("no-linked-text");
+  });
+
   it("still returns source nodes when no model evidence exists", () => {
     const context = buildCanvasSceneAIContext(graphWithoutEvidence());
     expect(context.nodes.some((node) => node.kind === "native-object")).toBe(true);

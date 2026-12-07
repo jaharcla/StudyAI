@@ -5,6 +5,7 @@ import { mergeInkEvidence } from "../server/canvas-intelligence/scene/ink.js";
 import { buildCanvasScene } from "../server/canvas-intelligence/scene/service.js";
 import { readCanvasInk } from "../server/canvas-intelligence/scene/ink-service.js";
 import { loadCanvasSceneGraph } from "../server/canvas-intelligence/scene/store.js";
+import { buildCanvasSceneAIContext } from "../src/canvas/ai/scene-context.js";
 import { OCRResultSchema } from "../server/canvas-intelligence/types.js";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -84,6 +85,7 @@ describe("canvas ink evidence", () => {
     db.prepare("INSERT INTO canvases(id,course_id,lesson_id,revision,document) VALUES(?,?,?,?,?)").run("board-1", "course-1", "lesson-1", 3, JSON.stringify(document));
     const built = await buildCanvasScene(db, "board-1", { courseId: "course-1", lessonId: "lesson-1", expectedRevision: 3 });
     const group = built.scene.nodes.find((node) => node.kind === "stroke-group")!;
+    expect(buildCanvasSceneAIContext(built.scene).nodes.find(n => n.id === group.id)?.inkLinkStatus).toBe("no-linked-text");
     let calls = 0;
     const ocr = async () => {
       calls++;
@@ -96,6 +98,7 @@ describe("canvas ink evidence", () => {
     expect(result.warnings).toEqual([]);
     const saved = loadCanvasSceneGraph(db, "board-1", built.scene.revisionHash)!;
     expect(saved.nodes.some((node) => node.kind === "ocr-item" && node.text === "x=1")).toBe(true);
+    expect(buildCanvasSceneAIContext(saved).nodes.find(n => n.id === group.id)?.inkLinkStatus).toBe("unconfirmed-candidate");
 
     const again = await readCanvasInk(db, "board-1", { courseId: "course-1", lessonId: "lesson-1", expectedRevision: 3, groupIds: [group.id] }, { ocr });
     expect(calls).toBe(1);
