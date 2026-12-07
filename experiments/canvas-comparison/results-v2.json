@@ -1,0 +1,72 @@
+{
+  "note": "New compact candidate; original is current repository production projection. Same public fixture and questions for both. Not Codex’s inaccessible exact custom implementation.",
+  "model": "openai/gpt-oss-20b",
+  "results": [
+    {
+      "case": "directions",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 516,
+      "contextBytes": 2941,
+      "usage": {
+        "queue_time": 0.00349017,
+        "prompt_tokens": 971,
+        "prompt_time": 0.057073156,
+        "completion_tokens": 245,
+        "completion_time": 0.276608656,
+        "total_tokens": 1216,
+        "total_time": 0.333681812,
+        "completion_tokens_details": {
+          "reasoning_tokens": 115
+        }
+      },
+      "answer": "**Directly observed (from the canvas primitives)**  \n\n| Arrow | Direction (from → to) | Label shown on the arrow |\n|-------|-----------------------|--------------------------|\n| Shape‑3 | Upward (y decreases) | **N** |\n| Shape‑4 | Downward (y increases) | **mg** |\n| Shape‑5 | Rightward (x increases) | **Fₐ** |\n| Shape‑6 | Leftward (x decreases) | **f** |\n\n**Inference** – None required; all directions and labels are explicitly indicated by the arrow primitives.",
+      "error": null
+    },
+    {
+      "case": "equilibrium",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 310,
+      "contextBytes": 2941,
+      "usage": {
+        "queue_time": 0.003290465,
+        "prompt_tokens": 969,
+        "prompt_time": 0.057676107,
+        "completion_tokens": 173,
+        "completion_time": 0.19569404,
+        "total_tokens": 1142,
+        "total_time": 0.253370147,
+        "completion_tokens_details": {
+          "reasoning_tokens": 25
+        }
+      },
+      "answer": "**Observation (from the board):**  \nThe text “ΣFₓ = 0” is written on the board.\n\n**Inference:**  \nThis is the horizontal force‑balance equation for the object in the free‑body diagram. It states that the sum of all horizontal forces acting on the object is zero, meaning the horizontal forces are in equilibrium (they cancel each other out).\n\n**Can magnitudes be calculated?**  \nNo. The board shows only the symbolic equation; no numerical values for the individual horizontal forces (e.g., \\(f\\) or \\(F_a\\)) are provided. Therefore, the magnitudes of the horizontal forces cannot be determined from the evidence given.",
+      "error": null
+    },
+    {
+      "case": "surface",
+      "variant": "compactV2",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 515,
+      "contextBytes": 2941,
+      "usage": {
+        "queue_time": 0.003131934,
+        "prompt_tokens": 984,
+        "prompt_time": 0.063670527,
+        "completion_tokens": 344,
+        "completion_time": 0.38736558,
+        "total_tokens": 1328,
+        "total_time": 0.451036107,
+        "completion_tokens_details": {
+          "reasoning_tokens": 18
+        }
+      },
+      "answer": "**Observations (directly from the canvas evidence)**  \n- The diagram shows a rectangle (shape‑2) that appears to represent a block.  \n- Two vertical arrows are attached to the block: one labeled “N” (normal) pointing upward, and one labeled “mg” pointing downward.  \n- Two horizontal arrows are attached to the block: one labeled “f” pointing left, and one labeled “Fₐ” pointing right.  \n- No geometric primitive (e.g., line, polygon, or labeled surface) is present that would represent a supporting plane, floor, or incline.  \n- No angle measurement or inclined surface is drawn or labeled.  \n\n**Inferences (based on conventional physics interpretation)**  \n- The presence of a normal force arrow suggests that the block is in contact with some surface, but the surface itself is not depicted.  \n- The horizontal forces “f” and “Fₐ” imply a horizontal interaction, but without a drawn surface or angle, we cannot determine whether the block is on a flat floor, an incline, or being pushed/pulled by external agents.  \n- Because the diagram lacks any explicit representation of a supporting surface or inclination, we cannot assert that the block is resting on a surface or that it is at any particular angle.  \n\n**Conclusion**  \nThe canvas evidence does **not** include a drawn or specified supporting surface or incline, nor does it provide any indication of the block’s angle. Any statement about the block resting on a surface or its orientation would be an assumption beyond the supplied evidence.",
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "note": "New compact candidate; original is current repository production projection. Same public fixture and questions for both. Not Codex’s inaccessible exact custom implementation.",
+  "model": "openai/gpt-oss-20b",
+  "results": [
+    {
+      "case": "directions",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 575,
+      "contextBytes": 4368,
+      "usage": {
+        "queue_time": 0.030874806,
+        "prompt_tokens": 1367,
+        "prompt_time": 0.067579847,
+        "completion_tokens": 218,
+        "completion_time": 0.229587631,
+        "total_tokens": 1585,
+        "total_time": 0.297167478,
+        "completion_tokens_details": {
+          "reasoning_tokens": 34
+        }
+      },
+      "answer": "**Directly observed (from the canvas evidence)**  \n| Arrow | Direction | Label shown on the arrow | Confidence |\n|-------|-----------|--------------------------|------------|\n| 1 | Upward | “N” | 0.5 |\n| 2 | Downward | “mg” | 0.5 |\n| 3 | Rightward | “Fₐ” | 0.75 |\n| 4 | Leftward | “f” | 0.75 |\n\n**Inferred (based on the free‑body diagram context)**  \n- The arrows represent the four forces acting on the object: normal reaction (N), weight (mg), applied force (Fₐ), and friction (f).  \n- The labels attached to each arrow are the standard symbols for those forces.  \n- No additional force labels are present on the diagram.",
+      "error": null
+    },
+    {
+      "case": "directions",
+      "variant": "compact",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 429,
+      "contextBytes": 2154,
+      "usage": {
+        "queue_time": 0.033396172,
+        "prompt_tokens": 843,
+        "prompt_time": 0.044336125,
+        "completion_tokens": 259,
+        "completion_time": 0.292388561,
+        "total_tokens": 1102,
+        "total_time": 0.336724686,
+        "completion_tokens_details": {
+          "reasoning_tokens": 43
+        }
+      },
+      "answer": "**Directly observed (from the canvas evidence)**  \n| Arrow | Direction (from‑to) | Label shown on the arrow |  \n|-------|---------------------|--------------------------|  \n| Normal | from block upward to the surface | “N” (confidence 0.5) |  \n| Weight | from block downward to the surface | “mg” (confidence 0.5) |  \n| Applied | from block rightward to the hand | “Fₐ” (confidence 0.75) |  \n| Friction | from block leftward to the surface | “f” (confidence 0.75) |  \n\n**Inferred (based on standard free‑body diagram conventions)**  \n- The normal force acts perpendicular to the surface, pointing upward.  \n- The weight acts vertically downward.  \n- The applied force is horizontal, directed to the right.  \n- The kinetic friction force opposes motion, acting horizontally to the left.  \n\nThese inferences match the observed arrow directions and labels.",
+      "error": null
+    },
+    {
+      "case": "equilibrium",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 540,
+      "contextBytes": 4368,
+      "usage": {
+        "queue_time": 0.009325596,
+        "prompt_tokens": 1365,
+        "prompt_time": 0.204714296,
+        "completion_tokens": 239,
+        "completion_time": 0.260264376,
+        "total_tokens": 1604,
+        "total_time": 0.464978672,
+        "completion_tokens_details": {
+          "reasoning_tokens": 32
+        }
+      },
+      "answer": "**Observed equation**\n\nThe canvas contains the text label **“ΣFₓ = 0”**.  \nThis is the horizontal force‑balance equation for the free‑body diagram.\n\n**What it tells us**\n\n- The sum of all horizontal forces acting on the object is zero.  \n- In the diagram the horizontal forces shown are the applied force **\\(F_a\\)** (to the right) and the friction force **\\(f\\)** (to the left).  \n- Therefore the equation implies  \n  \\[\n  F_a - f = 0 \\quad\\text{or}\\quad F_a = f .\n  \\]\n\n**Can numerical magnitudes be calculated?**\n\nNo. The canvas provides only the symbolic labels and the fact that the forces balance; it does not give numerical values for \\(F_a\\) or \\(f\\). Without additional data (e.g., mass, coefficient of friction, or measured force values) the magnitudes cannot be determined.",
+      "error": null
+    },
+    {
+      "case": "equilibrium",
+      "variant": "compact",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 347,
+      "contextBytes": 2154,
+      "usage": {
+        "queue_time": 0.03004941,
+        "prompt_tokens": 841,
+        "prompt_time": 0.060409112,
+        "completion_tokens": 182,
+        "completion_time": 0.20061959,
+        "total_tokens": 1023,
+        "total_time": 0.261028702,
+        "completion_tokens_details": {
+          "reasoning_tokens": 36
+        }
+      },
+      "answer": "**Observation**  \nThe diagram contains a text item labeled “ΣFₓ = 0”.\n\n**Inference**  \nThis is the horizontal force‑balance equation for the block. It states that the sum of all horizontal forces acting on the block is zero, meaning the applied horizontal force \\(F_a\\) is exactly balanced by the horizontal friction force \\(f\\) (i.e., \\(F_a - f = 0\\) or \\(F_a = f\\)).\n\n**Can magnitudes be calculated?**  \nNo. The diagram provides no numerical values for \\(F_a\\) or \\(f\\); therefore the magnitudes cannot be determined from the evidence given.",
+      "error": null
+    },
+    {
+      "case": "surface",
+      "variant": "original",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 474,
+      "contextBytes": 4368,
+      "usage": {
+        "queue_time": 0.058532771,
+        "prompt_tokens": 1380,
+        "prompt_time": 0.069789838,
+        "completion_tokens": 261,
+        "completion_time": 0.286523287,
+        "total_tokens": 1641,
+        "total_time": 0.356313125,
+        "completion_tokens_details": {
+          "reasoning_tokens": 23
+        }
+      },
+      "answer": "**Observations (what the canvas actually shows)**  \n- The diagram contains a rectangle (the block) with four force arrows:  \n  - Upward arrow labeled **N** (normal).  \n  - Downward arrow labeled **mg** (weight).  \n  - Rightward arrow labeled **Fₐ** (applied force).  \n  - Leftward arrow labeled **f** (friction).  \n- No geometric shape or line indicating a ground plane, floor, or inclined plane is present.  \n- No angle is marked or implied by any drawn element.\n\n**Inference (conventional physics interpretation)**  \n- In a typical free‑body diagram, the upward normal force **N** is understood to arise from a supporting surface beneath the block.  \n- The absence of a drawn surface or angle means the diagram does **not** specify whether the block is on a horizontal surface, an incline, or any other support.  \n- Therefore, based solely on the canvas evidence, we cannot determine the presence or orientation of a supporting surface. The diagram only shows the forces acting on the block, not the geometry of the support.",
+      "error": null
+    },
+    {
+      "case": "surface",
+      "variant": "compact",
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "elapsedMs": 665,
+      "contextBytes": 2154,
+      "usage": {
+        "queue_time": 0.003180927,
+        "prompt_tokens": 856,
+        "prompt_time": 0.063865795,
+        "completion_tokens": 266,
+        "completion_time": 0.280907116,
+        "total_tokens": 1122,
+        "total_time": 0.344772911,
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      },
+      "answer": "**Observation (what the canvas shows)**  \n- A rectangular block is drawn.  \n- A vertical normal‑force arrow (N) points upward from the block.  \n- A vertical weight arrow (mg) points downward from the block.  \n- A horizontal applied force arrow (Fₐ) points rightward from the block.  \n- A horizontal friction arrow (f) points leftward from the block.  \n- No surface, floor, or inclined plane is drawn or labeled.  \n- No angle or slope is indicated anywhere in the diagram.\n\n**Inference (conventional physics interpretation)**  \n- The diagram is a standard free‑body diagram for a block on a horizontal surface.  \n- Because the normal force is vertical and the weight is vertical, the surface is implicitly horizontal.  \n- Since no incline is depicted, we cannot determine any angle or whether the block is on an inclined plane.  \n\n**Conclusion**  \nThe canvas does not contain any drawn or specified supporting surface or incline, nor does it provide an angle. The block is implicitly assumed to rest on a horizontal surface based on the vertical normal and weight forces.",
+      "error": null
+    }
+  ]
+}

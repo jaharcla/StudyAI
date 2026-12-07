@@ -53,6 +53,31 @@ describe("Studio grounding", () => {
     }
   });
 
+  it("covers lesson sources on a generic overview even when their filenames and content do not match the request", () => {
+    for (const [id, lesson, content] of [["doc-2", LESSON, "Mitochondria produce ATP."], ["doc-other", "other-lesson", "Unrelated material."]]) {
+      db.prepare("INSERT INTO di_documents(id,course_id,title,filename,mime_type,storage_path,content_hash,lesson_id) VALUES(?,?,?,?,?,?,?,?)").run(id, COURSE, `${id}.pdf`, `${id}.pdf`, "application/pdf", `${id}.pdf`, id, lesson);
+      db.prepare("INSERT INTO di_units(document_id,unit_type,unit_number,title,content) VALUES(?,?,?,?,?)").run(id, "page", 1, id, content);
+      db.prepare("INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES(?,?,?,?,?,?)").run(id, COURSE, "page", 1, 0, content);
+    }
+    const result = buildGrounding(db, COURSE, LESSON, "Key concepts and mechanisms");
+    expect(result.sources.map((x) => x.documentId).sort()).toEqual(["doc-1", "doc-2"]);
+    expect(JSON.parse(result.packet).courseSources.map((x: { ref: string }) => x.ref)).toEqual(result.sources.map((x) => x.ref));
+  });
+
+  it("never exposes truncated JSON or references missing from the packet", () => {
+    for (let i = 0; i < 12; i++) {
+      const id = `doc-long-${i}`;
+      const content = '"force" '.repeat(200);
+      const title = "long title ".repeat(150);
+      db.prepare("INSERT INTO di_documents(id,course_id,title,filename,mime_type,storage_path,content_hash,lesson_id) VALUES(?,?,?,?,?,?,?,?)").run(id, COURSE, title, `${id}.pdf`, "application/pdf", `${id}.pdf`, id, LESSON);
+      db.prepare("INSERT INTO di_units(document_id,unit_type,unit_number,title,content) VALUES(?,?,?,?,?)").run(id, "page", 1, id, content);
+      db.prepare("INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES(?,?,?,?,?,?)").run(id, COURSE, "page", 1, 0, content);
+    }
+    const result = buildGrounding(db, COURSE, LESSON, "force");
+    expect(result.packet.length).toBeLessThanOrEqual(STUDIO_GROUNDING_CAPS.packetChars);
+    expect(JSON.parse(result.packet).courseSources.map((x: { ref: string }) => x.ref)).toEqual(result.sources.map((x) => x.ref));
+  });
+
   it("reads existing learning concepts and canvas knowledge", () => {
     db.prepare("INSERT INTO learning_concepts(id,course_id,lesson_id,name) VALUES(?,?,?,?)").run("c1", COURSE, LESSON, "Equilibrium");
     const grounding = buildGrounding(db, COURSE, LESSON, "equilibrium");

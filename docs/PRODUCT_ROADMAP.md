@@ -12,6 +12,8 @@ One intelligent workspace where a student imports course material, learns from g
 
 **Standing competitive frame (partner, 2026-11-23):** StudyAI is an AI study tool that should rival Gemini NotebookLM, StudyFetch and Gauth. Lead with the interactive Scientific Canvas: a Tutor that both understands and directly manipulates the board, teaches the student's own course material, and creates study artifacts. Competitors set the parity bar — NotebookLM's source-grounded Q&A and audio overviews, StudyFetch's cards/quizzes/notes from uploads, Gauth's step-by-step problem solving — but parity alone is not the goal. The wedge is structured, manipulable scientific work plus grounded artifact creation in one connected environment. Any UX or feature decision should be checked against this frame: does it make the Canvas-led study loop clearly better than those products, not just comparable?
 
+**Competitive acceptance (2026-12-07):** StudyAI must match or surpass NotebookLM on accurate learning from a student’s own sources, not merely artifact counts. Measure source coverage, claim correctness, exact citation support, refusal on missing evidence, task completion, and latency on the same corpus and prompts; separately measure canvas interpretation and validated edits. Record actual competitor outputs and do not claim parity from internal tests alone.
+
 ## Audit: what is true today
 
 Based on `docs/usability-vs-product-vision.md` (static audit of the documented `main` snapshot) and `docs/STATUS.md` / `docs/next.md`.

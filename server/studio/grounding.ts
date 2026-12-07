@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { getDocumentLocation, listDocuments, searchDocuments } from "../document-intelligence/service.js";
+import { getDocumentLocation, listDocuments, makeSourceReference, searchDocuments } from "../document-intelligence/service.js";
 import { queryCourseCanvasScene } from "../canvas-intelligence/scene/service.js";
 import type { CanvasKnowledge, Grounding, StudioSource } from "./contracts.js";
 
@@ -17,15 +17,39 @@ export const STUDIO_GROUNDING_CAPS = {
  * canvas scene graph. No new retrieval engine is introduced (see the Studio ADR).
  */
 export function buildGrounding(db: Database.Database, courseId: string, lessonId: string, focus: string): Grounding {
-  const queries = [focus];
-  for (const document of listDocuments(db, courseId).documents.slice(0, 4)) {
-    if (document.title && document.title !== focus) queries.push(document.title);
-  }
-
+  // Keep the strongest focus matches, then give other relevant documents a fair share.
+  // A generic overview often matches no text at all (for example, a filename-only PDF).
+  const documents = listDocuments(db, courseId).documents;
+  const relevant = documents.filter((doc) => doc.lessonId === lessonId || !doc.lessonId);
+  const broad = /^(?:key concepts and mechanisms|overview|summary|study guide|all (?:sources|material)|main concepts)$/i.test(focus.trim());
+  const candidates = broad ? relevant : documents;
   const hits = new Map<string, { sourceRef: string; title: string; excerpt: string }>();
-  for (const query of queries.slice(0, 5)) {
-    for (const hit of searchDocuments(db, courseId, query, 6)) {
-      if (!hits.has(hit.sourceRef)) hits.set(hit.sourceRef, { sourceRef: hit.sourceRef, title: hit.title, excerpt: hit.excerpt });
+  const add = (hit: { sourceRef: string; title: string; excerpt: string }) => {
+    if (hits.size < STUDIO_GROUNDING_CAPS.excerpts && !hits.has(hit.sourceRef)) hits.set(hit.sourceRef, hit);
+  };
+  const focusHits = searchDocuments(db, courseId, focus, STUDIO_GROUNDING_CAPS.excerpts);
+  const eligible = new Set(candidates.map((doc) => doc.id));
+  const ranked = focusHits.filter((hit) => eligible.has(hit.documentId));
+  const seen = new Set<string>();
+  for (const hit of ranked) {
+    if (!seen.has(hit.documentId)) { add(hit); seen.add(hit.documentId); }
+  }
+  // Broad requests explicitly warrant coverage from the lesson and course-wide sources.
+  // Use the indexed chunk authority, not invented title-derived text or another retrieval engine.
+  if (broad) {
+    const firstChunk = db.prepare(`SELECT unit_type AS unitType, unit_number AS unitNumber, chunk_index AS chunkIndex, content AS excerpt FROM di_chunks WHERE course_id=? AND document_id=? AND trim(content)!='' ORDER BY unit_number,chunk_index LIMIT 1`);
+    for (const doc of candidates) {
+      if (hits.size >= STUDIO_GROUNDING_CAPS.excerpts) break;
+      if (seen.has(doc.id)) continue;
+      const chunk = firstChunk.get(courseId, doc.id) as { unitType: "page" | "slide" | "text"; unitNumber: number; chunkIndex: number; excerpt: string } | undefined;
+      if (chunk) add({ sourceRef: makeSourceReference({ documentId: doc.id, ...chunk }), title: doc.title, excerpt: chunk.excerpt });
+    }
+  }
+  for (const hit of ranked) add(hit);
+  // Retain the existing title-query fallback for targeted requests, but only add actual hits.
+  if (!broad && hits.size < STUDIO_GROUNDING_CAPS.excerpts) {
+    for (const doc of documents.slice(0, 4)) {
+      if (doc.title !== focus) for (const hit of searchDocuments(db, courseId, doc.title, 6)) add(hit);
     }
   }
 
@@ -67,14 +91,18 @@ export function buildGrounding(db: Database.Database, courseId: string, lessonId
     // concepts are still valid grounding, so a canvas miss must not block generation.
   }
 
-  const packet = JSON.stringify({
-    focus,
-    courseSources: sources.map((source) => ({ ref: source.ref, title: source.title, location: source.location, excerpt: source.excerpt })),
-    concepts,
-    canvasKnowledge: canvas,
-  }, null, 2).slice(0, STUDIO_GROUNDING_CAPS.packetChars);
-
-  return { focus, sources, concepts, canvas, packet };
+  // Budget entire JSON entries: slicing serialized JSON can cut a reference or produce invalid JSON.
+  const courseSources = sources.map(({ ref, title, location, excerpt }) => ({ ref, title, location, excerpt }));
+  const payload = { focus, courseSources, concepts: [...concepts], canvasKnowledge: [...canvas] };
+  const serialize = () => JSON.stringify(payload, null, 2);
+  while (serialize().length > STUDIO_GROUNDING_CAPS.packetChars) {
+    if (payload.canvasKnowledge.length) payload.canvasKnowledge.pop();
+    else if (payload.concepts.length) payload.concepts.pop();
+    else if (payload.courseSources.length) payload.courseSources.pop();
+    else break;
+  }
+  const exposed = new Set(payload.courseSources.map((source) => source.ref));
+  return { focus, sources: sources.filter((source) => exposed.has(source.ref)), concepts: payload.concepts, canvas: payload.canvasKnowledge, packet: serialize() };
 }
 
 function excerptDocumentId(ref: string): string {
