@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { parseSourceReference } from "./document-intelligence/service.js";
 
 export type RecommendationSource = { documentId?: string; title: string; page?: number | null; excerpt: string; sourceRef?: string };
 export type RecommendationAction = { kind: "study" | "canvas" | "studio"; courseId: string; lessonId: string };
@@ -62,8 +63,21 @@ function activitySource(raw: string): RecommendationSource | null {
     const refs = JSON.parse(raw) as Array<{ sourceRef?: string; title?: string; excerpt?: string }>;
     const first = refs.find((ref) => ref && typeof ref.title === "string" && typeof ref.excerpt === "string");
     if (!first || !first.title || !first.excerpt) return null;
-    const documentId = first.sourceRef?.match(/^doc:([^:]+)/)?.[1];
-    return { documentId, title: first.title, excerpt: first.excerpt, sourceRef: first.sourceRef };
+    let documentId: string | undefined;
+    let page: number | null = null;
+    if (first.sourceRef) {
+      try {
+        const parsed = parseSourceReference(first.sourceRef);
+        documentId = parsed.documentId;
+        page = parsed.unitType === "page" ? parsed.unitNumber : null;
+      } catch {
+        // Preserve the existing legacy citation format without fabricating a page.
+        documentId = first.sourceRef.match(/^doc:([^:]+)/)?.[1];
+        const legacyPage = first.sourceRef.match(/^doc:[^:]+:p(\d+)(?::|$)/)?.[1];
+        if (legacyPage) page = Number(legacyPage);
+      }
+    }
+    return { documentId, page, title: first.title, excerpt: first.excerpt, sourceRef: first.sourceRef };
   } catch {
     return null;
   }
@@ -109,7 +123,14 @@ export function getRecommendations(database: Database.Database, courseId: string
     JOIN learning_concepts k ON k.id = e.concept_id
     JOIN lessons l ON l.course_id = e.course_id AND l.id = e.lesson_id
     WHERE e.course_id = ? AND (? = '' OR e.lesson_id = ?) AND e.outcome_status = 'incorrect'
-    ORDER BY e.occurred_at DESC
+      AND NOT EXISTS (
+        SELECT 1 FROM learning_events newer
+        WHERE newer.course_id=e.course_id AND newer.lesson_id=e.lesson_id
+          AND newer.activity_attempt_id=e.activity_attempt_id AND newer.task_id=e.task_id
+          AND newer.canvas_id=e.canvas_id AND newer.outcome_status='correct'
+          AND (newer.occurred_at>e.occurred_at OR (newer.occurred_at=e.occurred_at AND newer.rowid>e.rowid))
+      )
+    ORDER BY e.occurred_at DESC,e.rowid DESC
   `).all(courseId, lessonId, lessonId) as CanvasRow[];
 
   const ranked = new Map<string, Recommendation>();

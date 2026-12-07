@@ -97,3 +97,23 @@ describe("recommendations", () => {
     db.close();
   });
 });
+
+
+describe("canvas retry evidence", () => {
+  it("opens the exact modern document reference and only clears the same checked task", () => {
+    const db = seededDb();
+    const ref = "studyai://document/d1/page/7?chunk=2";
+    db.prepare("UPDATE learning_events SET source_refs_json=? WHERE id='ev1'").run(JSON.stringify([{sourceRef:ref,title:"Cell notes",excerpt:"DNA lives in the nucleus."}]));
+    const canvas = () => getRecommendations(db,"c","l2").find(item=>item.kind==="canvas");
+    expect(canvas()?.source).toMatchObject({documentId:"d1",page:7,sourceRef:ref});
+    const retry = (id:string,task:string,attempt:string) => db.prepare(`INSERT INTO learning_events(id,schema_version,course_id,lesson_id,activity_attempt_id,activity_id,activity_version,objective_id,concept_id,task_id,source_refs_json,canvas_id,canvas_revision,canvas_document_json,checker_id,checker_version,outcome_status,response_json,details_json,previous_mastery,mastery_after,occurred_at)
+      SELECT ?,schema_version,course_id,lesson_id,?,activity_id,activity_version,objective_id,concept_id,?,source_refs_json,canvas_id,canvas_revision,canvas_document_json,checker_id,checker_version,'correct',response_json,details_json,previous_mastery,mastery_after,occurred_at FROM learning_events WHERE id='ev1'`).run(id,attempt,task);
+    retry("other-task","task2","at1");
+    expect(canvas()).toBeDefined();
+    retry("other-attempt","task1","at2");
+    expect(canvas()).toBeDefined();
+    retry("same-task","task1","at1");
+    expect(canvas()).toBeUndefined();
+    db.close();
+  });
+});
