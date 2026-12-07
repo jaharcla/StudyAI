@@ -17,9 +17,12 @@ export function buildTutorEvidenceContract(input: {
   sourceRefs: Iterable<string>;
 }): TutorEvidenceContract {
   const sourceRefs = [...new Set(input.sourceRefs)].sort();
-  const status: TutorEvidenceStatus = input.dropped
-    ? "dropped"
-    : input.evidence?.status === "evidence" ? "grounded" : "no-evidence";
+  // Candidate (model-visible) sources restore grounding even when the prefetch
+  // was dropped; dropped status only persists when no model-visible source survived.
+  const hasCandidateSources = sourceRefs.length > 0;
+  const status: TutorEvidenceStatus = hasCandidateSources
+    ? "grounded"
+    : input.dropped ? "dropped" : "no-evidence";
   return {
     version: 1,
     status,

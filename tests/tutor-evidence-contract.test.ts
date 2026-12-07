@@ -18,9 +18,20 @@ describe("buildTutorEvidenceContract", () => {
     expect(contract.status).toBe("no-evidence");
     expect(contract.sourceCount).toBe(0);
   });
-  it("reports dropped evidence even when a prefetch existed", () => {
-    const contract = buildTutorEvidenceContract({ evidence, dropped: true, sourceRefs: ["a"] });
+  it("reports dropped evidence when no model-visible source restored", () => {
+    const contract = buildTutorEvidenceContract({ evidence, dropped: true, sourceRefs: [] });
     expect(contract.status).toBe("dropped");
+  });
+  it("restores grounded status when model-visible sources exist", () => {
+    const contract = buildTutorEvidenceContract({ evidence, dropped: true, sourceRefs: ["a"] });
+    expect(contract.status).toBe("grounded");
+  });
+  it("recognizes tool results after a no-evidence prefetch", () => {
+    const contract = buildTutorEvidenceContract({ evidence: { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId: "course-1", results: [] }, dropped: false, sourceRefs: ["tool-ref"] });
+    expect(contract).toMatchObject({ status: "grounded", courseId: "course-1", sourceCount: 1, sourceRefs: ["tool-ref"] });
+  });
+  it("does not report grounded when the available candidate set is empty", () => {
+    expect(buildTutorEvidenceContract({ evidence, dropped: false, sourceRefs: [] }).status).toBe("no-evidence");
   });
 });
 

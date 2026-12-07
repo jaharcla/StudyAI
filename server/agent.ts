@@ -396,7 +396,10 @@ async function tutor(state: typeof State.State, config?: unknown) {
       catch (fallbackError) { logTutorContextOverflow(fallbackError); return failureResult(activeScope, scopeStart, classifyModelFailure(fallbackError), run); }
     } else return failureResult(activeScope, scopeStart, failure, run);
   }
-  const candidateByRef = new Map((evidence?.results ?? []).map((result) => [result.sourceRef, result]));
+  const candidateByRef = new Map<string, RetrievalResult["results"][number]>();
+  if (!budgeted.courseEvidenceDropped) {
+    for (const result of evidence?.results ?? []) candidateByRef.set(result.sourceRef, result);
+  }
   let rejectedCitationCount = 0;
   /** Containment, not judgement: drop citations the model did not actually retrieve before the tool call reaches the client. */
   const sanitizeAuthoredCitations = (message: AIMessage) => {

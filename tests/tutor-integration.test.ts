@@ -502,6 +502,20 @@ it("retains both retrieval tool turns when the model refines its search", async 
   expect(mocks.invoke.mock.calls[2][0].filter((message: { _getType: () => string }) => message._getType() === "tool")).toHaveLength(2);
 });
 
+it("reports course evidence restored by a tool after an empty prefetch", async () => {
+  const marker = "zephyrretrievaltestmarker";
+  const prompt = "Explain xqnonmatchingtopic";
+  const courseId = "biol-130";
+  await importDocuments(db, courseId, [{ name: "tool-restored-evidence.txt", bytes: Buffer.from(marker) }], join(folder, "documents"));
+  expect(searchDocuments(db, courseId, prompt)).toHaveLength(0);
+  const ref = searchDocuments(db, courseId, marker)[0].sourceRef;
+  mocks.invoke.mockResolvedValueOnce(new AIMessage({ content: "", tool_calls: [{ name: "search_course_documents", id: "restored-search", args: { query: marker } }] }))
+    .mockResolvedValueOnce(new AIMessage(`Found [the excerpt](#studyai-citation=${encodeURIComponent(ref)}).`));
+  const result = await graph.invoke({ copilotkit: { context: [{ ...context[0], value: { courseId, lessonId: "lesson-03" } }] }, messages: [new HumanMessage(prompt)] });
+  expect(tutorMetadata(result).retrieval.evidence).toMatchObject({ status: "grounded", courseId, sourceCount: 1, sourceRefs: [ref] });
+  expect(tutorMetadata(result).retrieval.citedSourceRefs).toContain(ref);
+});
+
 it("prefers Groq with a bounded completion and accounts for provider usage metadata", async () => {
   process.env.TUTOR_PROVIDER = "auto";
   process.env.GROQ_API_KEY = "mock-key";
