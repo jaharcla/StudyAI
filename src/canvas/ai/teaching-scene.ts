@@ -102,7 +102,9 @@ export function compileTeachingScene(input: TeachingScene, options: { occupancy?
     const obstacles = [...(occupancy ?? []), ...[...rectangles].filter(([id]) => id !== edge.from && id !== edge.to).map(([, rect]) => rect)];
     const route = routeTeachingEdge(from, to, obstacles, viewport, reverse);
     if (!route) throw new Error("No clear path remains for a diagram connection. Zoom out or clear some space, then try again.");
-    actions.push({ kind: "createArrow", ...route, color: "black", size: "m", ...(edge.label ? { label: edge.label } : {}) });
+    const endpoints = input.nodes.filter(node => node.id === edge.from || node.id === edge.to);
+    const connection = endpoints.every(node => node.kind === "box") ? {fromId:edge.from,toId:edge.to} : undefined;
+    actions.push({ kind: "createArrow", ...route, ...(connection ? {connection} : {}), color: "black", size: "m", ...(edge.label ? { label: edge.label } : {}) });
   }
 
   input.steps.forEach((step, index) => {

@@ -310,6 +310,20 @@ export function buildCanvasSceneGraph(input: {
     }
   }
 
+  // The authored connector topology is a stored observation, not a claim about
+  // the scientific meaning of the diagram or whether its visual geometry is current.
+  for (const record of input.input.nativeRecords) {
+    if (record.type !== "arrow" || !nodes.has(`q:${record.id}`)) continue;
+    const geometry = record.geometry as {connection?:{fromId:string;toId:string}} | undefined;
+    const connection = geometry?.connection;
+    if (!connection) continue;
+    const from = nodes.get(`q:${connection.fromId}`), to = nodes.get(`q:${connection.toId}`);
+    if (!from || !to || from.id === to.id || from.recordType !== "geo" || to.recordType !== "geo") {
+      warnings.push("Stored arrow connection has unavailable or unsupported endpoints."); continue;
+    }
+    addEdge(edges,{kind:"relation",from:from.id,to:to.id,origin:"native",verificationStatus:"source",basis:"explicit",distance:null,confidence:1,sourceRefs:[{scope:"quickdraw",id:record.id}],uncertaintyReasons:[]});
+  }
+
   for (const object of input.input.scientificObjects) {
     if (object.kind !== "relationship") continue;
     const fromId = typeof object.fromId === "string" ? object.fromId : "";

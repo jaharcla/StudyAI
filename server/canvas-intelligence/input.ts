@@ -57,8 +57,10 @@ function normalizeRecord(key: string, raw: unknown): CanvasRecord {
 export function normalizeQuickdrawShape(shape: ShapeRecord): CanvasRecord {
   const props = obj(shape.props), bounds = quickdrawBounds(shape);
   const text = typeof props.text === "string" ? props.text : typeof props.label === "string" ? props.label : undefined;
+  const connection = obj(props.connection);
+  const explicitConnection = shape.type === "arrow" && typeof connection.fromId === "string" && typeof connection.toId === "string" && connection.fromId.length > 0 && connection.toId.length > 0 && connection.fromId !== connection.toId ? {fromId:connection.fromId,toId:connection.toId} : undefined;
   const geometry = shape.type === "arrow" || shape.type === "line"
-    ? { kind: shape.type, start: rotateQuickdrawPoint(shape, 0, 0), end: rotateQuickdrawPoint(shape, finite(props.dx) ? props.dx : 0, finite(props.dy) ? props.dy : 0), bend: finite(props.bend) ? props.bend : 0 }
+    ? { kind: shape.type, start: rotateQuickdrawPoint(shape, 0, 0), end: rotateQuickdrawPoint(shape, finite(props.dx) ? props.dx : 0, finite(props.dy) ? props.dy : 0), bend: finite(props.bend) ? props.bend : 0, ...(explicitConnection ? {connection:explicitConnection} : {}) }
     : (shape.type === "draw" || shape.type === "highlight") && Array.isArray(props.pts)
       ? { kind: "stroke", points: worldStrokePoints(shape, props.pts) }
       : { kind: shape.type, ...(finite(props.w) ? { width: props.w } : {}), ...(finite(props.h) ? { height: props.h } : {}) };

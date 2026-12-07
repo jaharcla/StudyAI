@@ -213,12 +213,16 @@ function projectCanvasSceneContext(value: unknown, labels: Map<string, string>):
   }
   const scene = record(source.scene);
   const diagram = source.shapes ? projectQuickdrawContext(source.shapes, labels) : {};
+  const explicitEdges = list(scene.edges).map(record).filter(edge => edge.kind === "relation" && edge.basis === "explicit");
+  const relatedIds = new Set(explicitEdges.flatMap(edge => [string(edge.from),string(edge.to)]));
+  const endpointNumbers = new Map(list(scene.nodes).map(record).map((node,index) => [string(node.id),index+1]));
   const nodes = list(scene.nodes).map((node) => {
     const item = record(node);
     const text = string(item.text);
     const confidence = typeof item.confidence === "number" ? item.confidence : null;
     return {
       ...(item.kind === "stroke-group" ? { id: string(item.id), ...(string(item.inkLinkStatus) ? { inkLinkStatus: string(item.inkLinkStatus) } : {}) } : {}),
+      ...(relatedIds.has(string(item.id)) ? { nodeNumber: endpointNumbers.get(string(item.id)) } : {}),
       kind: string(item.kind) ?? "unknown",
       ...(text ? { text } : {}),
       status: string(item.verificationStatus) ?? "unconfirmed",
@@ -229,6 +233,7 @@ function projectCanvasSceneContext(value: unknown, labels: Map<string, string>):
   const edges = list(scene.edges).map((edge) => {
     const item = record(edge);
     return {
+      ...(item.kind === "relation" && item.basis === "explicit" && endpointNumbers.has(string(item.from)) && endpointNumbers.has(string(item.to)) ? { fromNode: endpointNumbers.get(string(item.from)), toNode: endpointNumbers.get(string(item.to)), basis: "stored directed connection; scientific meaning not verified" } : {}),
       relation: string(item.kind) ?? "related",
       ...(typeof item.distance === "number" ? { distance: Math.round(item.distance) } : {}),
     };

@@ -32,11 +32,13 @@ test("recognized diagram import is review-gated and persists editable shapes", a
   await expect(region).toHaveCount(0,{timeout:20_000});
   await expect.poll(async()=>(await saved()).revision,{timeout:20_000}).toBe(before.revision+1);
   const after=await saved();
-  const readRecords=(value:string)=>Object.values(JSON.parse(value).snapshot.document.store) as Array<{id:string;type:string;props?:{label?:string}}>;
+  const readRecords=(value:string)=>Object.values(JSON.parse(value).snapshot.document.store) as Array<{id:string;type:string;props?:{label?:string;connection?:{fromId:string;toId:string}}}>;
   const priorIds=new Set(readRecords(before.document).map(x=>x.id));
   const added=readRecords(after.document).filter(x=>!priorIds.has(x.id));
   expect(added.filter(x=>x.type==="geo").map(x=>x.props?.label)).toEqual(expect.arrayContaining(["DNA","RNA"]));
   expect(added.filter(x=>x.type==="arrow")).toHaveLength(1);
+  const dna=added.find(x=>x.props?.label==="DNA")!,rna=added.find(x=>x.props?.label==="RNA")!;
+  expect(added.find(x=>x.type==="arrow")?.props?.connection).toEqual({fromId:dna.id,toId:rna.id});
   await page.reload({waitUntil:"domcontentloaded"});
   await expect.poll(async()=>(await saved()).revision).toBe(after.revision);
   expect(readRecords((await saved()).document)).toEqual(readRecords(after.document));

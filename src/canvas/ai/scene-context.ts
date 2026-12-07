@@ -182,6 +182,7 @@ export function buildCanvasSceneAIContext(
     })),
     edges: graph.edges
       .filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to))
+      .sort((a,b) => Number(b.kind === "relation" && b.basis === "explicit") - Number(a.kind === "relation" && a.basis === "explicit"))
       .slice(0, maxEdges)
       .map((edge) => ({
         id: edge.id,

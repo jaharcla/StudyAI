@@ -124,6 +124,21 @@ describe("Quickdraw AI context", () => {
 });
 
 describe("Quickdraw AI action proposals", () => {
+  it("executes the same approved proposal with identical implicit IDs in preview and live stores", () => {
+    const live=baseStore(), preview=new Store();
+    preview.loadSnapshot(live.getSnapshot());
+    const proposal=propose(live,scope.boardId,{boardId:scope.boardId,actions:[
+      {kind:"createShape",shape:{type:"geo",x:100,y:100,props:{geo:"rectangle",w:80,h:50,color:"blue",size:"m"}}},
+      {kind:"createText",x:80,y:200,text:"Explanation"},
+      {kind:"createArrow",from:{x:0,y:0},to:{x:90,y:90},label:"Path"},
+      {kind:"highlightShape",id:"label"},
+    ]});
+    const first=approve(preview,scope.boardId,proposal), second=approve(live,scope.boardId,proposal);
+    expect(first.changedId).toBe(second.changedId);
+    expect(live.getSnapshot()).toEqual(preview.getSnapshot());
+    expect(live.shapes().length).toBe(9);
+  });
+
   it("creates stable editable shapes and applies one undoable action batch", () => {
     const store = baseStore();
     const proposal = propose(store, scope.boardId, { boardId: scope.boardId, actions: [

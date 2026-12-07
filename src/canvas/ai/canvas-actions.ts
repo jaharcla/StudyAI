@@ -20,7 +20,7 @@ const textStyle = z.object({ color: colorSchema.default("black"), size: z.enum([
 const shapeActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("createShape"), shape: createSchema }).strict(),
   z.object({ kind: z.literal("createText"), id: idSchema.optional(), x: coordinate, y: coordinate, text: z.string().min(1).max(5000), style: textStyle }).strict(),
-  z.object({ kind: z.literal("createArrow"), id: idSchema.optional(), from: z.object({ x: coordinate, y: coordinate }).strict(), to: z.object({ x: coordinate, y: coordinate }).strict(), bend: z.number().finite().min(-100_000).max(100_000).optional(), color: colorSchema.default("black"), size: z.enum(["s", "m", "l", "xl"]).default("m"), label: z.string().max(500).optional() }).strict(),
+  z.object({ kind: z.literal("createArrow"), id: idSchema.optional(), from: z.object({ x: coordinate, y: coordinate }).strict(), to: z.object({ x: coordinate, y: coordinate }).strict(), bend: z.number().finite().min(-100_000).max(100_000).optional(), connection: z.object({ fromId: idSchema, toId: idSchema }).strict().optional(), color: colorSchema.default("black"), size: z.enum(["s", "m", "l", "xl"]).default("m"), label: z.string().max(500).optional() }).strict(),
   z.object({ kind: z.literal("updateShape"), id: idSchema, patch: patchSchema }).strict(),
   z.object({ kind: z.literal("moveShape"), id: idSchema, x: coordinate, y: coordinate }).strict(),
   z.object({ kind: z.literal("deleteShape"), id: idSchema }).strict(),
@@ -109,6 +109,14 @@ export function validateCanvasAction(source: Store | Snapshot, value: unknown, d
   const action = parseAction(value);
   if (action.kind === "createShape") validateProps(action.shape.type, action.shape.props, false);
   if (action.kind === "createArrow" && Math.hypot(action.to.x - action.from.x, action.to.y - action.from.y) < 0.1) throw new Error("Arrow geometry must have non-zero length.");
+  if (action.kind === "createArrow" && action.connection) {
+    const {fromId,toId}=action.connection;
+    if (fromId === toId || action.id === fromId || action.id === toId) throw new Error("Connection endpoints must be distinct shapes.");
+    for (const id of [fromId,toId]) if (!declared.has(id)) {
+      const target = getShape(source,id);
+      if (target.type !== "geo" || target.props.geo !== "rectangle") throw new Error("Explicit connections require rectangle endpoints.");
+    }
+  }
   if (action.kind === "updateShape") {
     if (declared.has(action.id)) throw new Error(`Cannot update "${action.id}" in the same batch that creates it: its committed properties do not exist yet.`);
     const target = getShape(source, action.id);
@@ -141,7 +149,7 @@ export function proposeCanvasAction(source: Store | Snapshot, boardId: string, v
       existing.add(id);
       declared.add(id);
     }
-    const targetIds = action.kind === "updateShape" || action.kind === "moveShape" || action.kind === "deleteShape" || action.kind === "highlightShape" ? [action.id] : action.kind === "selectShapes" ? action.ids : [];
+    const targetIds = action.kind === "createArrow" && action.connection ? [action.connection.fromId,action.connection.toId] : action.kind === "updateShape" || action.kind === "moveShape" || action.kind === "deleteShape" || action.kind === "highlightShape" ? [action.id] : action.kind === "selectShapes" ? action.ids : [];
     if (targetIds.some((targetId) => deleted.has(targetId))) throw new Error("An action targets a shape deleted earlier in this batch.");
     if (action.kind === "deleteShape") deleted.add(action.id);
     actions.push(action);
@@ -193,14 +201,25 @@ export function approveCanvasProposal(source: Store, activeBoardId: string, prop
   const before = new Map(source.all().map((record) => [record.id, record]));
   try {
     source.transact(() => {
-    for (const action of actions) {
-      if (action.kind === "createShape") { const shape = makeShape(source, action.shape); changedId ||= shape.id; source.put(shape); }
-      else if (action.kind === "createText") { const shape = makeShape(source, { id: action.id, type: "text", x: action.x, y: action.y, props: { text: action.text, ...action.style, autosize: true } }); changedId ||= shape.id; source.put(shape); }
+    for (const [index, action] of actions.entries()) {
+      // The same approved proposal executes on the persistence preview and live
+      // store. All implicit record identities must agree across both executions.
+      const generatedId = (role: string) => `shape:${proposal.id}:${index}:${role}`;
+      const putNew = (record: ShapeRecord) => {
+        if (source.get(record.id)) throw new Error(`Shape ID already exists: ${record.id}.`);
+        source.put(record);
+      };
+      if (action.kind === "createShape") { const shape = makeShape(source, { ...action.shape, id: action.shape.id ?? generatedId("shape") }); changedId ||= shape.id; putNew(shape); }
+      else if (action.kind === "createText") { const shape = makeShape(source, { id: action.id ?? generatedId("text"), type: "text", x: action.x, y: action.y, props: { text: action.text, ...action.style, autosize: true } }); changedId ||= shape.id; putNew(shape); }
       else if (action.kind === "createArrow") {
+        if (action.connection) for (const id of [action.connection.fromId,action.connection.toId]) {
+          const endpoint=getShape(source,id);
+          if(endpoint.type!=="geo" || endpoint.props.geo!=="rectangle")throw new Error("Explicit connections require rectangle endpoints.");
+        }
         const dx = action.to.x - action.from.x, dy = action.to.y - action.from.y;
-        const arrow: ShapeRecord = { id: action.id ?? newId("shape"), typeName: "shape", type: "arrow", x: action.from.x, y: action.from.y, rot: 0, z: source.maxZ() + 1, props: { dx, dy, bend: action.bend ?? 0, color: action.color, size: action.size, dash: "solid" } };
-        changedId ||= arrow.id; source.put(arrow);
-        if (action.label) { const label = makeShape(source, { type: "text", x: (action.from.x + action.to.x) / 2 - dy / Math.hypot(dx, dy) * (action.bend ?? 0), y: (action.from.y + action.to.y) / 2 + dx / Math.hypot(dx, dy) * (action.bend ?? 0), props: { text: action.label, color: action.color, size: action.size, font: "sans", autosize: true, scale: 1 } }); source.put(label); }
+        const arrow: ShapeRecord = { id: action.id ?? generatedId("arrow"), typeName: "shape", type: "arrow", x: action.from.x, y: action.from.y, rot: 0, z: source.maxZ() + 1, props: { dx, dy, bend: action.bend ?? 0, ...(action.connection ? {connection:{...action.connection}} : {}), color: action.color, size: action.size, dash: "solid" } };
+        changedId ||= arrow.id; putNew(arrow);
+        if (action.label) { const label = makeShape(source, { id: generatedId("label"), type: "text", x: (action.from.x + action.to.x) / 2 - dy / Math.hypot(dx, dy) * (action.bend ?? 0), y: (action.from.y + action.to.y) / 2 + dx / Math.hypot(dx, dy) * (action.bend ?? 0), props: { text: action.label, color: action.color, size: action.size, font: "sans", autosize: true, scale: 1 } }); putNew(label); }
       }
       else if (action.kind === "updateShape") { changedId ||= action.id; source.update(action.id, action.patch); }
       else if (action.kind === "moveShape") { changedId ||= action.id; source.update(action.id, { x: action.x, y: action.y }); }
@@ -208,8 +227,8 @@ export function approveCanvasProposal(source: Store, activeBoardId: string, prop
       else if (action.kind === "highlightShape") {
         const target = getShape(source, action.id), bounds = pageBounds(target);
         const pts = [bounds.x, bounds.y + bounds.h / 2, 0.5, bounds.x + bounds.w, bounds.y + bounds.h / 2, 0.5];
-        const mark: ShapeRecord = { id: newId("shape"), typeName: "shape", type: "highlight", x: 0, y: 0, rot: 0, z: source.maxZ() + 1, props: { pts, color: action.color, size: "l" } };
-        changedId ||= mark.id; source.put(mark);
+        const mark: ShapeRecord = { id: generatedId("highlight"), typeName: "shape", type: "highlight", x: 0, y: 0, rot: 0, z: source.maxZ() + 1, props: { pts, color: action.color, size: "l" } };
+        changedId ||= mark.id; putNew(mark);
       }
       else if (action.kind === "selectShapes") editor?.setSelection(action.ids);
       }
