@@ -23,12 +23,15 @@ export function isExactOutputRequest(query: string): boolean {
 }
 
 export function requestsCanvasAction(query: string): boolean {
+  if (isExactOutputRequest(query)) return false;
   if (/\b(?:propose_canvas_(?:edit|action)|get_canvas_state)\b/i.test(query)) return true;
   const text = query.trim();
   const questionStart = /^(?:what|which|why|how|when|where|who|is|are|does|do|can|could|would|should)\b/i.test(text);
   const requestPhrase = /\b(?:can you|could you|would you|please|i want you to|i need you to|help me|go ahead|let's)\b/i.test(text);
   if (questionStart && !requestPhrase) return false;
   const canvasNoun = /\b(?:canvas|board|shape|shapes|arrow|arrows|line|lines|text|label|labels|note|notes|diagram|drawing|sketch)\b/i;
+  // Completion must refer to a canvas-like object, not a study guide or a sentence.
+  if (/\b(?:finish|complete|fill in|fill out)\b[^.!?]{0,70}\b(?:drawing|sketch|diagram|canvas|board)\b/i.test(text) && !/\b(?:do not|don't|never|without|not to)\b[^.!?]{0,60}\b(?:finish|complete|fill in|fill out)\b/i.test(text)) return true;
   for (const match of text.matchAll(/\b(?:draw|create|add|edit|change|move|delete|highlight|annotate|select|correct|fix|show me where)\b/gi)) {
     const index = match.index ?? 0;
     const before = text.slice(Math.max(0, index - 48), index);
@@ -72,6 +75,10 @@ export function recommendedToolsForQuery(query: string, available: readonly stri
   const questionOnly = /^\s*(?:how (?:do|can|should|would) I|what (?:is|does)|why|when|where)\b/i.test(query);
   const wantsLibrary = !!libraryMatch && !negated && !questionOnly && !isExactOutputRequest(query);
   if (present.has("make_library_artifact") && wantsLibrary) return ["make_library_artifact"];
+  if (requestsCanvasAction(query) && /\b(?:finish|complete|fill in|fill out)\b[^.!?]{0,70}\b(?:drawing|sketch|diagram|canvas|board)\b/i.test(query)) {
+    const completion = ["get_canvas_scene", "propose_canvas_action", "propose_scientific_object"].filter(name => present.has(name));
+    if (completion.length) return completion;
+  }
   const found: string[] = [];
   // A tool named verbatim by the user is a direct instruction. Honor it before
   // keyword routes that might otherwise suggest a different tool for the same

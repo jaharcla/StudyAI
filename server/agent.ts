@@ -307,7 +307,9 @@ async function tutor(state: typeof State.State, config?: unknown) {
     const selected = candidates.filter((tool) => recommendedTools.includes(tool.name));
     // author_board is the one composite authoring verb. A keyword route naming a lower-level tool
     // must never make the verb unavailable — the model decides which tool fits the request.
-    if (authorBoard && !selected.includes(authorBoard)) selected.push(authorBoard);
+    if (authorBoard && !selected.includes(authorBoard) && !recommendedTools.includes("make_library_artifact")) selected.push(authorBoard);
+    // Canvas routing must not hide the course retrieval capability.
+    if (retrieval && !selected.includes(retrieval)) selected.push(retrieval);
     // External tools have no keyword route yet, so keep them available when opted in.
     for (const externalTool of [...wolframTools, ...(vegaChart ? [vegaChart] : [])]) {
       if (!selected.includes(externalTool)) selected.push(externalTool);
@@ -415,7 +417,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
 
   const executableTools = new Map<string, { name: string; invoke(input: any): Promise<any> }>([...executableBaseTools, ...wolframTools, ...(vegaChart ? [vegaChart] : []), ...(run.provider !== "ollama" ? [factCheckTool] : [])].map((item) => [item.name, item] as [string, { name: string; invoke(input: any): Promise<any> }]));
   for (let iteration = 0; iteration < 2 && response.tool_calls?.length; iteration++) {
-    if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard].some((tool) => tool && (response.tool_calls ?? []).some((call) => call.name === tool.name))) {
+    if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact].some((tool) => tool && (response.tool_calls ?? []).some((call) => call.name === tool.name))) {
       canvasToolProposed = true;
       sanitizeAuthoredCitations(response);
       recordTutorOutcome(run, response.tool_calls?.map((call) => call.name) ?? [], "tool_proposed", budgeted);
@@ -465,7 +467,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     try { response = await invoke(history); }
     catch (error) { logTutorContextOverflow(error); return failureResult(activeScope, scopeStart, classifyModelFailure(error), run); }
   }
-  if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, authorBoard].some((tool) => tool && response.tool_calls?.some((call) => call.name === tool.name))) {
+  if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact].some((tool) => tool && response.tool_calls?.some((call) => call.name === tool.name))) {
     sanitizeAuthoredCitations(response);
     recordTutorOutcome(run, response.tool_calls?.map((call) => call.name) ?? [], "tool_proposed", budgeted);
     if (rejectedCitationCount) response.response_metadata = { ...response.response_metadata, studyai: { retrieval: { rejectedCitationCount } } };

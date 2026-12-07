@@ -37,6 +37,15 @@ describe("Tutor canvas action intent", () => {
     expect(requestsCanvasAction("What happens if I move the shape?")).toBe(false);
   });
 
+  it("recognizes completion requests without treating ordinary questions as edits", () => {
+    const tools = ["get_canvas_scene", "propose_canvas_action", "propose_scientific_object"];
+    expect(requestsCanvasAction("Finish this drawing")).toBe(true);
+    expect(requestsCanvasAction("Could you complete my diagram?")).toBe(true);
+    expect(requestsCanvasAction("Do not finish this drawing")).toBe(false);
+    expect(requestsCanvasAction("How do I complete this drawing?")).toBe(false);
+    expect(recommendedToolsForQuery("Finish this drawing", tools)).toEqual(tools);
+  });
+
   it("still detects explicit edit requests", () => {
     expect(requestsCanvasAction("Change the label to F.")).toBe(true);
     expect(requestsCanvasAction("Can you move the arrow to the right?")).toBe(true);

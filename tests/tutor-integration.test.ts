@@ -378,6 +378,22 @@ it("forwards a registered canvas tool call through LangGraph for browser review"
   expect(boundToolNames(mocks.bindTools.mock.calls)).toContain("propose_canvas_edit");
 });
 
+it("forwards a Library artifact call to the browser instead of consuming it in the server loop", async () => {
+  const call = { name: "make_library_artifact", id: "guide-1", args: { kind: "study-guide", focus: "equilibrium" } };
+  mocks.invoke.mockResolvedValueOnce(new AIMessage({ content: "", tool_calls: [call] }));
+  const result = await graph.invoke({ copilotkit: { context, actions: [{ name: "make_library_artifact" }, { name: "author_board" }] }, messages: [new HumanMessage("Make me a study guide from my notes")] });
+  expect(boundToolNames(mocks.bindTools.mock.calls)).toContain("make_library_artifact");
+  expect(boundToolNames(mocks.bindTools.mock.calls)).not.toContain("author_board");
+  expect((result.messages.at(-1) as AIMessage).tool_calls?.[0]).toEqual(call);
+  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+});
+
+it("keeps course retrieval available while completing a sketch", async () => {
+  mocks.invoke.mockResolvedValue(new AIMessage("No edit proposed."));
+  await graph.invoke({ copilotkit: { context, actions: [{ name: "get_canvas_scene" }, { name: "propose_canvas_action" }] }, messages: [new HumanMessage("Finish this drawing")] });
+  expect(boundToolNames(mocks.bindTools.mock.calls)).toEqual(expect.arrayContaining(["get_canvas_scene", "propose_canvas_action", "search_course_documents"]));
+});
+
 it("binds structured QuickDraw tools only for the active course and forwards calls", async () => {
   const response = new AIMessage({ content: "", tool_calls: [{ name: "propose_canvas_action", id: "shape-1", args: { boardId: "board-1", actions: [{ kind: "createText", id: "label-1", x: 40, y: 50, text: "Nitrate" }] } }] });
   mocks.invoke.mockResolvedValue(response);
