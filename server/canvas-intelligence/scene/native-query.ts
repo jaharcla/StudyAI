@@ -4,13 +4,17 @@ import type { CanvasSceneGraph, CanvasSceneNode, CanvasSceneEdge } from "../../.
 const id = z.string().min(1).max(512);
 export const nativeCanvasQuerySchema = z.object({
   operation: z.enum(["left_of","right_of","above","below","overlaps","outgoing","incoming","directed_path"]),
-  anchorId: id,
+  anchorId: id.optional(),
+  anchorLabel: z.string().trim().min(1).max(160).optional(),
   targetId: id.optional(),
+  targetLabel: z.string().trim().min(1).max(160).optional(),
   recordType: z.string().min(1).max(64).optional(),
   limit: z.number().int().min(1).max(12).optional(),
 }).strict().superRefine((q,ctx)=>{
-  if(q.operation==="directed_path"&&!q.targetId)ctx.addIssue({code:"custom",message:"A directed path needs a target ID."});
-  if(q.operation!=="directed_path"&&q.targetId)ctx.addIssue({code:"custom",message:"A target ID is only used for a directed path."});
+  if(Number(!!q.anchorId)+Number(!!q.anchorLabel)!==1)ctx.addIssue({code:"custom",message:"Provide exactly one anchor ID or exact case-sensitive label."});
+  const targets=Number(!!q.targetId)+Number(!!q.targetLabel);
+  if(q.operation==="directed_path"&&targets!==1)ctx.addIssue({code:"custom",message:"A directed path needs exactly one target ID or exact case-sensitive label."});
+  if(q.operation!=="directed_path"&&targets!==0)ctx.addIssue({code:"custom",message:"A target is only used for a directed path."});
   if(q.operation==="directed_path"&&q.recordType)ctx.addIssue({code:"custom",message:"A record type filter is not used for path traversal."});
 });
 export type NativeCanvasQuery=z.infer<typeof nativeCanvasQuerySchema>;
@@ -20,7 +24,7 @@ const isExplicit=(e:CanvasSceneEdge)=>e.kind==="relation"&&e.basis==="explicit"&
  (e.origin==="science"&&(e.verificationStatus==="source"||e.verificationStatus==="derived"))
 );
 const summarize=(n:CanvasSceneNode)=>({id:n.id,ref:n.ref,recordType:n.recordType,text:n.text?.slice(0,160)??null});
-const refEdge=(e:CanvasSceneEdge)=>({id:e.id,from:e.from,to:e.to,sourceRefs:e.sourceRefs.slice(0,4)});
+const refEdge=(e:CanvasSceneEdge)=>({id:e.id,from:e.from,to:e.to,sourceRefs:e.sourceRefs.slice(0,4),origin:e.origin,basis:e.basis,verificationStatus:e.verificationStatus});
 
 function spatialMatch(a:CanvasSceneNode,b:CanvasSceneNode,op:NativeCanvasQuery["operation"]){
   const A=a.bounds,B=b.bounds;
@@ -29,7 +33,7 @@ function spatialMatch(a:CanvasSceneNode,b:CanvasSceneNode,op:NativeCanvasQuery["
     case "right_of":return B.x>=A.x+A.width;
     case "above":return B.y+B.height<=A.y;
     case "below":return B.y>=A.y+A.height;
-    case "overlaps":return B.x<A.x+A.width&&B.x+B.width>A.x&&B.y<A.y+A.height&&B.y+B.height>A.y;
+    case "overlaps":return Math.min(B.x+B.width,A.x+A.width)>Math.max(B.x,A.x)&&Math.min(B.y+B.height,A.y+A.height)>Math.max(B.y,A.y);
     default:return false;
   }
 }
@@ -38,14 +42,25 @@ function spatialMatch(a:CanvasSceneNode,b:CanvasSceneNode,op:NativeCanvasQuery["
 export function queryNativeScene(graph:CanvasSceneGraph,input:unknown){
   const q=nativeCanvasQuerySchema.parse(input);
   const nodes=new Map(graph.nodes.filter(isNative).map(n=>[n.id,n]));
-  const anchor=nodes.get(q.anchorId);
   const base={scope:graph.scope,revision:graph.revision,revisionHash:graph.revisionHash,
-    operation:q.operation,mutationAuthority:false as const,graphTruncated:graph.truncated};
+    operation:q.operation,mutationAuthority:false as const,graphTruncated:graph.truncated,
+    excludedNodeCount:graph.nodes.length-nodes.size};
+  // Label resolution must never silently pick the first duplicate. Scientific case is significant.
+  const lookup=(id:string|undefined,label:string|undefined)=>id
+    ? [...(nodes.has(id)?[nodes.get(id)!]:[])]
+    : [...nodes.values()].filter(n=>n.text===label);
+  const anchorMatches=lookup(q.anchorId,q.anchorLabel);
+  if(anchorMatches.length>1)return {...base,status:"ambiguous_anchor",candidateCount:anchorMatches.length,candidates:anchorMatches.slice(0,12).map(summarize)};
+  if(q.anchorLabel&&graph.truncated)return {...base,status:"unknown_anchor",reason:"An exact label cannot be resolved uniquely in a truncated scene; use a known node ID."};
+  const anchor=anchorMatches[0];
   if(!anchor)return {...base,status:"unknown_anchor",reason:"Anchor is not a source-backed native object in this scene."};
   const explicit=graph.edges.filter(e=>isExplicit(e)&&nodes.has(e.from)&&nodes.has(e.to))
     .sort((a,b)=>a.id.localeCompare(b.id));
   if(q.operation==="directed_path"){
-    const target=nodes.get(q.targetId!);
+    const targetMatches=lookup(q.targetId,q.targetLabel);
+    if(targetMatches.length>1)return {...base,status:"ambiguous_target",candidateCount:targetMatches.length,candidates:targetMatches.slice(0,12).map(summarize)};
+    if(q.targetLabel&&graph.truncated)return {...base,status:"unknown_target",reason:"An exact label cannot be resolved uniquely in a truncated scene; use a known node ID."};
+    const target=targetMatches[0];
     if(!target)return {...base,status:"unknown_target"};
     if(anchor.id===target.id)return {...base,status:"unsupported",reason:"Specify two distinct objects for a directed path."};
     const outgoing=new Map<string,CanvasSceneEdge[]>();

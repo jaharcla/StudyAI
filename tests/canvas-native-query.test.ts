@@ -2,9 +2,10 @@ import Database from "better-sqlite3";
 import { describe,it,expect } from "vitest";
 import { CanvasSceneGraphSchema, type CanvasSceneNode, type CanvasSceneEdge, type CanvasSceneGraph } from "../src/canvas/spatial/types.js";
 import { queryNativeScene } from "../server/canvas-intelligence/scene/native-query.js";
-import { createNativeCanvasQueryTool,readNativeCanvasQuery } from "../server/canvas-intelligence/scene/native-query-tool.js";
+import { collectNativeQueryRefs,createNativeCanvasQueryTool,readNativeCanvasQuery } from "../server/canvas-intelligence/scene/native-query-tool.js";
 import { initializeCanvasSceneSchema,saveCanvasSceneGraph } from "../server/canvas-intelligence/scene/store.js";
 import { currentCanvasRevision } from "../server/canvas-analysis/contract.js";
+import { presentTutorResponse } from "../server/tutor-presentation.js";
 import { recommendedToolsForQuery } from "../server/tutor-retrieval-policy.js";
 
 const scope={boardId:"board",courseId:"course",lessonId:"lesson"};
@@ -62,6 +63,34 @@ describe("native canvas query",()=>{
      db.prepare("UPDATE canvases SET revision=2").run();
      expect(readNativeCanvasQuery(db,bound,input)).toMatchObject({status:"stale_revision"});
    }finally{db.close();}
+ });
+ it("resolves exact labels, preserves scientific case and declines duplicate names",()=>{
+   const g=graph();
+   g.nodes[0]={...g.nodes[0],text:"CO"};
+   g.nodes[25]={...g.nodes[25],text:"Co"};
+   g.nodes[39]={...g.nodes[39],text:"CO2"};
+   expect(queryNativeScene(g,{operation:"directed_path",anchorLabel:"CO",targetLabel:"Co"})).toMatchObject({status:"path_found",hopCount:1});
+   expect(queryNativeScene(g,{operation:"outgoing",anchorLabel:"co"})).toMatchObject({status:"unknown_anchor"});
+   g.nodes[1]={...g.nodes[1],text:"CO"};
+   expect(queryNativeScene(g,{operation:"outgoing",anchorLabel:"CO"})).toMatchObject({status:"ambiguous_anchor",candidateCount:2});
+   expect(queryNativeScene({...g,truncated:true},{operation:"outgoing",anchorLabel:"Co"})).toMatchObject({status:"unknown_anchor"});
+ });
+ it("keeps connection provenance and permits citations only from actual query results",()=>{
+   const g=graph();
+   g.edges=[edge(0,25,{origin:"science",verificationStatus:"derived",sourceRefs:[{scope:"science",id:"relationship25"}]})];
+   const out=queryNativeScene(g,{operation:"directed_path",anchorId:"q:n0",targetId:"q:n25"});
+   expect(out).toHaveProperty("edges.0.verificationStatus","derived");
+   const refs=collectNativeQueryRefs(out);
+   expect(refs.get("science:relationship25")).toBe("Recorded connection");
+   expect(refs.get("quickdraw:n25")).toBe("Node 25");
+   const response=presentTutorResponse("There is a recorded connection. (canvas: science:relationship25) (canvas: quickdraw:invented)",[],{canvasRefs:refs});
+   expect(response.citations.map(c=>c.sourceRef)).toEqual(["science:relationship25"]);
+   expect(response.answer).not.toContain("invented");
+   expect(collectNativeQueryRefs({status:"unknown",path:[{ref:{scope:"science",id:"invented"}}]}).size).toBe(0);
+ });
+ it("does not count zero-area bounds as overlapping",()=>{
+   const g=graph();g.nodes.push({...node(40,10),bounds:{x:10,y:10,width:0,height:0}});
+   expect(queryNativeScene(g,{operation:"overlaps",anchorId:"q:n0"})).toMatchObject({matchCount:0});
  });
  it("routes topology questions to the native tool, with discovery tools available",()=>{
    const available=["query_canvas_native","get_canvas_scene","search_canvas_evidence"];
