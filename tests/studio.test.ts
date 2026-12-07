@@ -53,6 +53,19 @@ describe("Studio grounding", () => {
     }
   });
 
+  it("retains targeted evidence found beyond the excerpt prefix as literal source text", () => {
+    const evidence = "Acetylcholine binds nicotinic receptors.";
+    const chunk = "Background information. ".repeat(40) + evidence + " Additional details.".repeat(40);
+    db.prepare("INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES(?,?,?,?,?,?)")
+      .run("doc-1", COURSE, "page", 1, 1, chunk);
+    const result = buildGrounding(db, COURSE, LESSON, "Acetylcholine");
+    const source = result.sources.find((item) => item.ref.endsWith("chunk=1"));
+    expect(source?.excerpt).toContain(evidence);
+    expect(source?.excerpt.length).toBeLessThanOrEqual(STUDIO_GROUNDING_CAPS.excerptChars);
+    expect(chunk).toContain(source!.excerpt);
+    expect(JSON.parse(result.packet).courseSources.find((item: { ref: string }) => item.ref === source?.ref)?.excerpt).toBe(source?.excerpt);
+  });
+
   it("covers lesson sources on a generic overview even when their filenames and content do not match the request", () => {
     for (const [id, lesson, content] of [["doc-2", LESSON, "Mitochondria produce ATP."], ["doc-other", "other-lesson", "Unrelated material."]]) {
       db.prepare("INSERT INTO di_documents(id,course_id,title,filename,mime_type,storage_path,content_hash,lesson_id) VALUES(?,?,?,?,?,?,?,?)").run(id, COURSE, `${id}.pdf`, `${id}.pdf`, "application/pdf", `${id}.pdf`, id, lesson);

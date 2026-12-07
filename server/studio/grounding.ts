@@ -56,10 +56,11 @@ export function buildGrounding(db: Database.Database, courseId: string, lessonId
   const sources: StudioSource[] = [];
   for (const hit of [...hits.values()].slice(0, STUDIO_GROUNDING_CAPS.excerpts)) {
     const location = getDocumentLocation(db, hit.sourceRef, courseId);
-    // Use an exact prefix of the stored chunk, not the FTS snippet: the reviewed-question
-    // validator requires sourceExcerpt to be a literal substring of the indexed chunk.
-    const content = location?.content ?? hit.excerpt;
-    const excerpt = content.slice(0, STUDIO_GROUNDING_CAPS.excerptChars);
+    // Keep a literal substring of the indexed chunk, but center targeted excerpts
+    // on the matching evidence instead of discarding it beyond the first 600 chars.
+    // Never substitute a search snippet when its source cannot be resolved.
+    if (!location) continue;
+    const excerpt = exactExcerpt(location.content, broad ? "" : focus);
     if (!excerpt.trim()) continue;
     sources.push({
       ref: hit.sourceRef,
@@ -103,6 +104,18 @@ export function buildGrounding(db: Database.Database, courseId: string, lessonId
   }
   const exposed = new Set(payload.courseSources.map((source) => source.ref));
   return { focus, sources: sources.filter((source) => exposed.has(source.ref)), concepts: payload.concepts, canvas: payload.canvasKnowledge, packet: serialize() };
+}
+
+function exactExcerpt(content: string, focus: string): string {
+  const cap = STUDIO_GROUNDING_CAPS.excerptChars;
+  if (content.length <= cap) return content;
+  const normalized = content.toLowerCase();
+  const terms = focus.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const candidates = [focus.trim().toLowerCase(), ...[...new Set(terms)].filter((term) => term.length >= 3).sort((a, b) => b.length - a.length)];
+  const match = candidates.find((term) => term.length > 0 && normalized.includes(term));
+  const index = match ? normalized.indexOf(match) : 0;
+  const start = Math.max(0, Math.min(index - 100, content.length - cap));
+  return content.slice(start, start + cap);
 }
 
 function excerptDocumentId(ref: string): string {
