@@ -171,6 +171,22 @@ describe("teaching scene compiler", () => {
     expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(120);
   });
 
+  it("connects facing box boundaries for vertical and reversed edges", () => {
+    for (const direction of ["right", "down"] as const) {
+      const batch = compileTeachingScene(teachingSceneSchema.parse({ ...scene, direction, nodes: [{id:"a",label:"A"},{id:"b",label:"B"}], edges:[{from:"a",to:"b"},{from:"b",to:"a"}], steps:[] }));
+      const [forward,reverse] = batch.actions.filter(action=>action.kind === "createArrow");
+      expect(forward.from).toEqual(reverse.to);
+      expect(forward.to).toEqual(reverse.from);
+      if (direction === "down") {
+        expect(forward.from).toEqual({x:190,y:170});
+        expect(forward.to).toEqual({x:190,y:260});
+      } else {
+        expect(forward.from).toEqual({x:280,y:135});
+        expect(forward.to).toEqual({x:340,y:135});
+      }
+    }
+  });
+
   it("publishes a design guide with layout and annotation rules", () => {
     expect(CANVAS_DESIGN_GUIDE).toContain("Layout");
     expect(CANVAS_DESIGN_GUIDE).toContain("annotations");
