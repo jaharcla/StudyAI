@@ -13,7 +13,7 @@ export function createLearningActivityHandler(service: LearningActivityService, 
     if (request.method === "OPTIONS") { send(204, {}); return true; }
     try {
       if (request.method === "GET" && url.pathname === "/api/activities/guided-source") {
-        send(200, { match: service.guidedSource({ courseId: url.searchParams.get("course") ?? "", lessonId: url.searchParams.get("lesson") ?? "" }) });
+        send(200, { match: service.guidedSource({ courseId: url.searchParams.get("course") ?? "", lessonId: url.searchParams.get("lesson") ?? "", domain: url.searchParams.get("domain") ?? undefined }) });
         return true;
       }
       if (request.method === "GET" && url.pathname === "/api/activities") {

@@ -80,9 +80,9 @@ export class LearningActivityService {
   }
 
   guidedSource(raw: unknown) {
-    const { courseId, lessonId } = ScopeSchema.parse(raw);
+    const { courseId, lessonId, domain } = ScopeSchema.extend({ domain: z.enum(["force", "graph"]).optional() }).parse(raw);
     if (!this.database.prepare("SELECT 1 FROM lessons WHERE course_id=? AND id=?").get(courseId, lessonId)) throw new ActivityServiceError("Lesson not found in this course.", 404, "lesson_not_found");
-    return findGuidedActivitySource(this.database, courseId, lessonId);
+    return findGuidedActivitySource(this.database, courseId, lessonId, domain);
   }
 
   listSpecs(raw: unknown) {

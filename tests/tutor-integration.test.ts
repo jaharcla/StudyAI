@@ -786,3 +786,13 @@ it("refuses to reason over a board whose revision changed", async () => {
 
 
 
+
+it("forwards explicitly requested guided exercise calls without competing static authoring", async () => {
+  const call = { name: "make_course_activity", id: "activity-1", args: { domain: "graph" } };
+  mocks.invoke.mockResolvedValueOnce(new AIMessage({ content: "", tool_calls: [call] }));
+  const result = await graph.invoke({ copilotkit: { context, actions: [{ name: "make_course_activity" }, { name: "author_board" }] }, messages: [new HumanMessage("Create an interactive linear graph exercise")] });
+  expect(boundToolNames(mocks.bindTools.mock.calls)).toContain("make_course_activity");
+  expect(boundToolNames(mocks.bindTools.mock.calls)).not.toContain("author_board");
+  expect((result.messages.at(-1) as AIMessage).tool_calls?.[0]).toEqual(call);
+  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+});

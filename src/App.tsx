@@ -13,6 +13,7 @@ import ProgressDialog from "./components/ProgressDialog";
 import HelpDialog from "./components/HelpDialog";
 import TutorMenu from "./components/TutorMenu";
 import { LibraryArtifactTool } from "./tutor/LibraryArtifactTool";
+import { ActivityExerciseTool } from "./tutor/ActivityExerciseTool";
 import { MathEvaluationTool } from "./tutor/MathEvaluationTool";
 import { MathResultCard } from "./tutor/MathResultCard";
 import type { MathResult } from "./math/evaluator";
@@ -254,6 +255,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     setPreferredBoardId(session.attempt.canvasId);
     setActivityCanvasState({ id: session.attempt.canvasId, revision: session.canvas.revision, saved: true });
     setActivityLibraryOpen(false);
+    setMode("canvas");
     setView("Canvas");
   }, []);
   const closeActivity = useCallback(() => {
@@ -657,7 +659,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     </div>;
   }
 
-  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} /><div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
+  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} />{course.id && lessonId && <ActivityExerciseTool key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} onStart={launchActivity} />}<div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
     {sidebar && <><div className="sidebar-scrim" onClick={() => setSidebar(false)} /><aside className="sidebar" inert={!sidebar}>
       <div className="brand-row"><div className="brand-mark"><Sparkles size={17} /></div><span>study<span className="brand-ai">ai</span></span><button className="icon-button sidebar-close" onClick={() => setSidebar(false)} title="Collapse sidebar"><ChevronLeft size={16} /></button></div>
       <button className="search-button" onClick={() => setSearchOpen(true)} title="Search anything"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></button>

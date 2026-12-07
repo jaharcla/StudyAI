@@ -65,8 +65,20 @@ const TOOL_ROUTES: Array<{ test: RegExp; names: string[] }> = [
   { test: /\b(?:verify|fact.?check|is it true|claimed)\b/i, names: ["search_fact_checks"] },
 ];
 
+/** Deliberately bounded: only direct requests for supported interactive exercise domains. */
+export function requestedGuidedActivity(query: string): "force" | "graph" | null {
+  if (isExactOutputRequest(query) || /^\s*(?:how (?:do|can|should|would) I|what (?:is|does)|why|when|where)\b/i.test(query)) return null;
+  const match = /\b(?:make|create|generate|start|give|build|set up|open)\b[^.!?;]{0,90}\b(?:interactive|canvas|guided|visual)\b[^.!?;]{0,60}\b(?:exercise|practice|activity|problem)\b/i.exec(query);
+  if (!match || /\b(?:don't|do not|dont|never|without|not to|no need to)\b[^.!?;]{0,48}$/i.test(query.slice(0, match.index))) return null;
+  const force = /\b(?:force|forces|acceleration|newton(?:'s)?|motion)\b/i.test(query);
+  const graph = /\b(?:linear graphs?|slope|y.intercept|rise over run)\b/i.test(query);
+  if (/\b(?:incline|inclined|ramp|friction|torque|molecule|chemistry|biology|quadratic|parabola|circuit)\b/i.test(query)) return null;
+  return force && !graph ? "force" : graph && !force ? "graph" : null;
+}
+
 export function recommendedToolsForQuery(query: string, available: readonly string[]): string[] {
   const present = new Set(available);
+  if (present.has("make_course_activity") && requestedGuidedActivity(query)) return ["make_course_activity"];
   // Artifact creation is a single consequential verb. Other keyword routes
   // ("make", "flashcard") would otherwise offer a competing canvas tool.
   const libraryRoute = TOOL_ROUTES.find((route) => route.names.includes("make_library_artifact"));

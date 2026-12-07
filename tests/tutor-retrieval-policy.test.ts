@@ -88,3 +88,13 @@ describe("Tutor canvas metadata intent", () => {
     expect(requestsCanvasMetadata("What is on the board?")).toBe(false);
   });
 });
+
+describe("Tutor interactive activity intent", () => {
+  const tools = ["make_course_activity", "make_library_artifact", "author_board", "propose_scientific_object"];
+  it("routes explicit supported requests to the new activity rather than static canvas authoring", () => {
+    for (const q of ["Create an interactive force exercise", "Give me a canvas practice problem about acceleration", "Please make an interactive exercise on linear graphs"]) expect(recommendedToolsForQuery(q, tools)).toEqual(["make_course_activity"]);
+  });
+  it("does not route explanations, negation or unsupported specific domains to a generic exercise", () => {
+    for (const q of ["Do not create an interactive force exercise", "How do I make an interactive slope exercise?", "Create an interactive incline force exercise", "Create an interactive chemistry exercise", "Reply with exactly: create an interactive force exercise"]) expect(recommendedToolsForQuery(q, tools)).not.toContain("make_course_activity");
+  });
+});

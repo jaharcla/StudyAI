@@ -22,7 +22,7 @@ import { CanvasAnalysisValidationError } from "./canvas-analysis/contract.js";
 import { validateCanvasAnalysisAtReceiver } from "./canvas-analysis/receiver.js";
 import { aiRequestQueues, AIRequestQueueFullError, type AIProvider } from "./ai-requests.js";
 import { getTutorContextBudget, budgetTutorContext, diagnoseTutorMessages, estimateTutorMessageTokens, TutorContextBudgetError } from "./tutor-context.js";
-import { greetingOnly, isExactOutputRequest, recommendedToolsForQuery, requestsCanvasAction as policyRequestsCanvasAction, requestsCanvasMetadata, shouldRetrieveCourseDocuments } from "./tutor-retrieval-policy.js";
+import { greetingOnly, isExactOutputRequest, recommendedToolsForQuery, requestedGuidedActivity, requestsCanvasAction as policyRequestsCanvasAction, requestsCanvasMetadata, shouldRetrieveCourseDocuments } from "./tutor-retrieval-policy.js";
 import { presentTutorResponse, projectTutorContexts, renderTutorResponse, stripTutorReasoning, type TutorStudentResponse } from "./tutor-presentation.js";
 import { buildTutorEvidenceContract, shouldAttachEvidenceContract } from "./tutor-evidence-contract.js";
 import { getTutorProviderSettings, nextTutorFallbackProvider, tutorModelForProvider, type TutorProvider } from "./tutor-provider.js";
@@ -182,6 +182,9 @@ async function tutor(state: typeof State.State, config?: unknown) {
     ? { name: "get_artifact_capabilities", description: "Read-only and advisory. Lists artifact kinds, their renderer owners, deterministic validators and the item limit. It cannot read or change a board; author_board remains the only apply verb.", schema: z.object({}).strict() } : undefined;
   const libraryArtifact = state.copilotkit.actions?.some((action) => action.name === "make_library_artifact")
     ? { name: "make_library_artifact", description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, make slides, or make a study guide. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.", schema: z.object({ kind: z.enum(["quiz", "cards", "slides", "study-guide"]), focus: z.string().min(1).max(300), count: z.number().int().min(2).max(12).optional() }).strict() } : undefined;
+  const guidedActivityDomain = requestedGuidedActivity(query);
+  const guidedActivity = guidedActivityDomain && course && state.copilotkit.actions?.some((action) => action.name === "make_course_activity")
+    ? { name: "make_course_activity", description: "Creates and opens a new saved course-linked interactive exercise using a supported deterministic template. The student explicitly requested this domain. Do not claim completion until the tool reports success. Generated exercise values are not course facts.", schema: z.object({ domain: z.literal(guidedActivityDomain) }).strict() } : undefined;
   let evidence: RetrievalResult | null = null;
   if (course && retrievalRequested) evidence = retrieveCourseDocuments(db, course.id, query);
 
@@ -258,13 +261,14 @@ async function tutor(state: typeof State.State, config?: unknown) {
     ...(authorBoard ? ["author_board"] : []),
     ...(artifactCapabilities ? ["get_artifact_capabilities"] : []),
     ...(libraryArtifact ? ["make_library_artifact"] : []),
+    ...(guidedActivity ? [guidedActivity.name] : []),
     ...wolframTools.map((externalTool) => externalTool.name),
     ...(vegaChart ? [vegaChart.name] : []),
     "search_fact_checks",
   ];
   const recommendedTools = recommendedToolsForQuery(query, availableToolNames);
   const toolGuide = recommendedTools.length
-    ? " Tool routing for this request: " + recommendedTools.join(", ") + ". When the user explicitly requests a Library artifact, call make_library_artifact if available and report its actual result. When the user asks for a canvas change, call the matching tool rather than describing the change in prose; the user reviews and applies the result. Do not create artifacts or change the board for mere questions or negated requests. "
+    ? " Tool routing for this request: " + recommendedTools.join(", ") + ". When make_course_activity is recommended, call it to open the interactive exercise rather than substituting a static diagram. When the user explicitly requests a Library artifact, call make_library_artifact if available and report its actual result. When the user asks for a canvas change, call the matching tool rather than describing the change in prose; the user reviews and applies the result. Do not create artifacts or change the board for mere questions or negated requests. "
     : "";
   const instructions =
     "You are StudyAI, a careful scientific tutor. Answer naturally and directly; simple questions need short answers. Return only the finished answer: never write internal reasoning, tool scratch, thinking blocks, placeholder links, raw identifiers or notes about encoding or retrieval into the reply, and keep any private deliberation brief so the completion budget is spent on the answer. For simple canvas descriptions, use one or two plain sentences without tables or generated labels such as 'arrow 1'. Use a worked example, structure, Markdown, or equations when they help. Write every equation and symbol as LaTeX between dollar delimiters: $...$ inline and $$...$$ on its own lines; never use \\( \\) or \\[ \\], and never leave a backslash command such as \\text or \\frac outside delimiters. Use $...$ for inline math and $$ on their own lines for display math. Never put $ inside a $$ block. Use standard LaTeX only. Give one clean answer: do not repeat an equation in both plain text and LaTeX, and do not use \\begin{aligned} outside delimiters. Example: The speed is $v = 10\\,\\text{m}\\cdot\\text{s}^{-1}$. When a canvas is active, its board ID is in the 'Active canvas scene' under scene.scope.boardId; use that exact value with get_canvas_state, propose_canvas_action, or propose_canvas_edit, and never ask the user for a board ID you already have. Do not end every answer with a question. Respect exact-output instructions without adding citations or extra text. " +
@@ -299,7 +303,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     instructions + " Workspace and canvas context: " + budgeted.canvasJson + ". Course evidence from the server: " + budgeted.evidenceJson,
   );
   const executableBaseTools = [...(retrieval ? [retrieval] : []), ...scienceTools, ...(nativeCanvasQuery ? [nativeCanvasQuery] : [])];
-  const baseTools = [...executableBaseTools, ...(canvasTool ? [canvasTool] : []), ...(quickdrawActions ? [quickdrawActions] : []), ...(quickdrawRead ? [quickdrawRead] : []), ...(canvasSceneRead ? [canvasSceneRead] : []), ...(canvasInkRead ? [canvasInkRead] : []), ...(canvasEvidenceSearch ? [canvasEvidenceSearch] : []), ...(canvasObjectCreate ? [canvasObjectCreate] : []), ...(moleculeTool ? [moleculeTool] : []), ...(canvasDescribe ? [canvasDescribe] : []), ...(canvasDesignGuide ? [canvasDesignGuide] : []), ...(teachingScene ? [teachingScene] : []), ...(authorBoard ? [authorBoard] : []), ...(artifactCapabilities ? [artifactCapabilities] : []), ...(libraryArtifact ? [libraryArtifact] : []), ...wolframTools, ...(vegaChart ? [vegaChart] : [])];
+  const baseTools = [...executableBaseTools, ...(canvasTool ? [canvasTool] : []), ...(quickdrawActions ? [quickdrawActions] : []), ...(quickdrawRead ? [quickdrawRead] : []), ...(canvasSceneRead ? [canvasSceneRead] : []), ...(canvasInkRead ? [canvasInkRead] : []), ...(canvasEvidenceSearch ? [canvasEvidenceSearch] : []), ...(canvasObjectCreate ? [canvasObjectCreate] : []), ...(moleculeTool ? [moleculeTool] : []), ...(canvasDescribe ? [canvasDescribe] : []), ...(canvasDesignGuide ? [canvasDesignGuide] : []), ...(teachingScene ? [teachingScene] : []), ...(authorBoard ? [authorBoard] : []), ...(artifactCapabilities ? [artifactCapabilities] : []), ...(libraryArtifact ? [libraryArtifact] : []), ...(guidedActivity ? [guidedActivity] : []), ...wolframTools, ...(vegaChart ? [vegaChart] : [])];
   const factCheckTool = createFactCheckTool();
   const requestSignal = signalFromConfig(config);
   const run: TutorModelRun = { provider: providerSettings.provider, model: activeModel, providersTried: [providerSettings.provider], invocationCount: 0, retries: 0, groqReservedCostUsd: 0, groqAccountedCostUsd: 0, maxGroqCostUsd: providerSettings.maxGroqCostUsd, maxProviderCalls: providerSettings.maxProviderCalls, groqInputUsdPerMillion: providerSettings.groqInputUsdPerMillion, groqOutputUsdPerMillion: providerSettings.groqOutputUsdPerMillion, startedAt: Date.now() };
@@ -313,7 +317,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     const selected = candidates.filter((tool) => recommendedTools.includes(tool.name));
     // author_board is the one composite authoring verb. A keyword route naming a lower-level tool
     // must never make the verb unavailable — the model decides which tool fits the request.
-    if (authorBoard && !selected.includes(authorBoard) && !recommendedTools.includes("make_library_artifact")) selected.push(authorBoard);
+    if (authorBoard && !selected.includes(authorBoard) && !recommendedTools.includes("make_library_artifact") && !recommendedTools.includes("make_course_activity")) selected.push(authorBoard);
     // Canvas routing must not hide the course retrieval capability.
     if (retrieval && !selected.includes(retrieval)) selected.push(retrieval);
     // External tools have no keyword route yet, so keep them available when opted in.
@@ -424,7 +428,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
 
   const executableTools = new Map<string, { name: string; invoke(input: any): Promise<any> }>([...executableBaseTools, ...wolframTools, ...(vegaChart ? [vegaChart] : []), ...(run.provider !== "ollama" ? [factCheckTool] : [])].map((item) => [item.name, item] as [string, { name: string; invoke(input: any): Promise<any> }]));
   for (let iteration = 0; iteration < 2 && response.tool_calls?.length; iteration++) {
-    if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact].some((tool) => tool && (response.tool_calls ?? []).some((call) => call.name === tool.name))) {
+    if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact, guidedActivity].some((tool) => tool && (response.tool_calls ?? []).some((call) => call.name === tool.name))) {
       canvasToolProposed = true;
       sanitizeAuthoredCitations(response);
       recordTutorOutcome(run, response.tool_calls?.map((call) => call.name) ?? [], "tool_proposed", budgeted);
@@ -477,7 +481,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     try { response = await invoke(history); }
     catch (error) { logTutorContextOverflow(error); return failureResult(activeScope, scopeStart, classifyModelFailure(error), run); }
   }
-  if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact].some((tool) => tool && response.tool_calls?.some((call) => call.name === tool.name))) {
+  if ([canvasTool, quickdrawActions, quickdrawRead, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard, libraryArtifact, guidedActivity].some((tool) => tool && response.tool_calls?.some((call) => call.name === tool.name))) {
     sanitizeAuthoredCitations(response);
     recordTutorOutcome(run, response.tool_calls?.map((call) => call.name) ?? [], "tool_proposed", budgeted);
     if (rejectedCitationCount) response.response_metadata = { ...response.response_metadata, studyai: { retrieval: { rejectedCitationCount } } };
