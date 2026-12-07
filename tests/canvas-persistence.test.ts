@@ -36,6 +36,17 @@ describe("canvas persistence compare-and-swap", () => {
     database.close();
   });
 
+  it("accepts the client action metadata without bypassing revision or scope checks", () => {
+    const database = createDatabase();
+    const metadata = { actionId: "action-test", intent: "canvas_save", source: "student" };
+    expect(saveCanvasDocument(database, { ...input(0), ...metadata })).toMatchObject({ status: 200, body: { revision: 1 } });
+    expect(saveCanvasDocument(database, { ...input(0), ...metadata })).toMatchObject({ status: 409, body: { code: "stale_revision" } });
+    expect(saveCanvasDocument(database, { ...input(1), ...metadata, courseId: "another" })).toMatchObject({ status: 409, body: { code: "scope_mismatch" } });
+    expect(() => saveCanvasDocument(database, { ...input(1), ...metadata, unknown: true })).toThrow();
+    expect(() => saveCanvasDocument(database, { ...input(1), ...metadata, source: "invalid" })).toThrow();
+    database.close();
+  });
+
   it("creates at revision zero and returns a conflict for a stale revision", () => {
     const database = createDatabase();
     const created = saveCanvasDocument(database, input(0));

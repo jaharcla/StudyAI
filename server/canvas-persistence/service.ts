@@ -11,6 +11,10 @@ const saveCanvasSchema = z.object({
   name: z.string().trim().min(1).max(120),
   document: z.unknown(),
   expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  // Optional client action metadata is validated, but confers no authorization.
+  actionId: z.string().min(1).max(512).optional(),
+  intent: z.enum(["canvas_save", "tutor_proposal", "quickdraw_proposal", "object_proposal", "artifact_proposal", "physics_correction", "activity_change"]).optional(),
+  source: z.enum(["student", "tutor", "analyzer", "activity"]).optional(),
 }).strict();
 
 type CanvasRow = { id: string; course_id: string; lesson_id: string; name: string; document: string; revision: number };
