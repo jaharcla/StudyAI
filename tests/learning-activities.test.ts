@@ -8,6 +8,7 @@ import { evaluateScientificObjects } from "../src/canvas/expressions.js";
 import { makeSourceReference } from "../server/document-intelligence/service.js";
 import { LearningService } from "../server/learning/service.js";
 import { LearningActivityService } from "../server/learning/activities/service.js";
+import { getRecommendations } from "../server/recommendations.js";
 import { defaultActivityCapabilities, type ActivityCapabilityRegistry } from "../server/learning/activities/capabilities.js";
 import type { ActivitySpec } from "../src/learning/activities/contracts.js";
 
@@ -22,6 +23,8 @@ function setup(path = ":memory:") {
   database.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE courses(id TEXT PRIMARY KEY,title TEXT,code TEXT,color TEXT);
     CREATE TABLE lessons(id TEXT,course_id TEXT,title TEXT,PRIMARY KEY(course_id,id));
+    CREATE TABLE documents(id TEXT PRIMARY KEY,course_id TEXT,title TEXT,path TEXT);
+    CREATE TABLE document_chunks(id INTEGER PRIMARY KEY AUTOINCREMENT,document_id TEXT,course_id TEXT,page INTEGER,content TEXT);
     CREATE TABLE di_documents(id TEXT PRIMARY KEY,course_id TEXT,title TEXT,filename TEXT,mime_type TEXT,storage_path TEXT,content_hash TEXT);
     CREATE TABLE di_chunks(id INTEGER PRIMARY KEY,document_id TEXT,course_id TEXT,unit_type TEXT,unit_number INTEGER,chunk_index INTEGER,content TEXT);
     CREATE TABLE canvases(id TEXT PRIMARY KEY,course_id TEXT,lesson_id TEXT,name TEXT,document TEXT,revision INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -30,6 +33,8 @@ function setup(path = ":memory:") {
     INSERT INTO courses VALUES('course-b','Other course','','#ffffff');
     INSERT INTO lessons VALUES('lesson-a','course-a','Motion');
     INSERT INTO lessons VALUES('lesson-b','course-b','Other lesson');
+    INSERT INTO documents VALUES('doc-a','course-a','Motion notes','motion.pdf');
+    INSERT INTO document_chunks(document_id,course_id,page,content) VALUES('doc-a','course-a',2,'${sourceExcerpt}');
     INSERT INTO di_documents VALUES('doc-a','course-a','Motion notes','motion.pdf','application/pdf','', 'hash-a');
     INSERT INTO di_documents VALUES('doc-b','course-b','Other notes','other.pdf','application/pdf','', 'hash-b');
     INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES('doc-a','course-a','page',2,0,'${sourceExcerpt}');
@@ -119,6 +124,49 @@ afterEach(() => {
 });
 
 describe("reusable learning activity runtime", () => {
+  it("connects an incorrect canvas attempt to BKT, a precise recommendation, and a successful retry", async () => {
+    const { database, learning, activities } = setup();
+    await saveSpec(activities, graphSpec());
+    const started = await activities.start({ courseId: "course-a", lessonId: "lesson-a", activityId: "graph-interpretation" });
+    const incorrect = await activities.submit({ attemptId: started.attempt.id, courseId: "course-a", lessonId: "lesson-a", taskId: "interpret-line", canvasRevision: started.attempt.canvasRevision, idempotencyKey: "graph-recovery-wrong", response: "99" });
+    expect(incorrect.result.status).toBe("incorrect");
+    expect(incorrect.learningEvent).toMatchObject({ outcome: { status: "incorrect" }, mastery: { value: expect.any(Number) } });
+    const persisted = database.prepare("SELECT outcome_status,activity_attempt_id,task_id,canvas_id,mastery_after FROM learning_events WHERE id=?").get(incorrect.learningEvent!.id) as { outcome_status: string; activity_attempt_id: string; task_id: string; canvas_id: string; mastery_after: number };
+    expect(persisted).toMatchObject({ outcome_status: "incorrect", activity_attempt_id: started.attempt.id, task_id: "interpret-line", canvas_id: started.canvas.id });
+    expect(persisted.mastery_after).toBe(incorrect.learningEvent!.mastery.value);
+    expect(database.prepare("SELECT count(*) total FROM learning_mastery_evidence WHERE concept_id=?").get(incorrect.learningEvent!.conceptId)).toEqual({ total: 1 });
+    expect(activities.tutorContext({ attemptId: started.attempt.id, courseId: "course-a", lessonId: "lesson-a" })).toMatchObject({
+      observedResponses: [{ taskId: "interpret-line", checker: { status: "incorrect" } }],
+      inferredMisconceptions: [],
+      recurringDifficulties: [],
+    });
+
+    const recommendations = getRecommendations(database, "course-a", "lesson-a", now());
+    const canvasRecommendation = recommendations.find((item) => item.kind === "canvas");
+    expect(canvasRecommendation).toMatchObject({
+      concept: "linear graph interpretation",
+      action: { kind: "canvas", courseId: "course-a", lessonId: "lesson-a" },
+      preparation: { boardId: started.canvas.id, activityId: "graph-interpretation", focus: "linear graph interpretation" },
+      source: { documentId: "doc-a", page: 2 },
+    });
+
+    const retryAttempt = await activities.start({ courseId: "course-a", lessonId: "lesson-a", activityId: "graph-interpretation" });
+    const retryIncorrect = await activities.submit({ attemptId: retryAttempt.attempt.id, courseId: "course-a", lessonId: "lesson-a", taskId: "interpret-line", canvasRevision: retryAttempt.attempt.canvasRevision, idempotencyKey: "graph-recovery-second-wrong", response: "99" });
+    expect(retryIncorrect.result.status).toBe("incorrect");
+    expect(activities.tutorContext({ attemptId: retryAttempt.attempt.id, courseId: "course-a", lessonId: "lesson-a" })).toMatchObject({
+      recurringDifficulties: [{ concept: "linear graph interpretation", independentAttempts: 2, evidence: [{ response: "99" }, { response: "99" }] }],
+      inferredMisconceptions: [],
+    });
+    expect(getRecommendations(database, "course-a", "lesson-a", now()).find((item) => item.kind === "canvas")?.preparation).toMatchObject({ boardId: retryAttempt.canvas.id, activityId: "graph-interpretation" });
+
+    const retried = await activities.submit({ attemptId: retryAttempt.attempt.id, courseId: "course-a", lessonId: "lesson-a", taskId: "interpret-line", canvasRevision: retryIncorrect.attempt.canvasRevision, idempotencyKey: "graph-recovery-second-correct", response: "2" });
+    expect(retried.result.status).toBe("correct");
+    expect(getRecommendations(database, "course-a", "lesson-a", now()).find((item) => item.kind === "canvas")?.preparation).toMatchObject({ boardId: started.canvas.id });
+    const corrected = await activities.submit({ attemptId: started.attempt.id, courseId: "course-a", lessonId: "lesson-a", taskId: "interpret-line", canvasRevision: incorrect.attempt.canvasRevision, idempotencyKey: "graph-recovery-correct", response: "2" });
+    expect(corrected.result.status).toBe("correct");
+    expect(getRecommendations(database, "course-a", "lesson-a", now()).some((item) => item.kind === "canvas")).toBe(false);
+    expect(database.prepare("SELECT outcome_status FROM learning_events WHERE activity_attempt_id=? ORDER BY rowid").all(started.attempt.id)).toEqual([{ outcome_status: "incorrect" }, { outcome_status: "correct" }]);
+  });
   it("runs force and graph variants from validated data through the same lifecycle", async () => {
     const { activities } = setup();
     await saveSpec(activities, forceSpec());

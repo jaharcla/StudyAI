@@ -321,6 +321,33 @@ export class LearningActivityService {
     const objectIds = new Set([...required].flatMap((artifactId) => Object.values(attempt.artifactBindings[artifactId] ?? {})));
     const objective = spec.objectives.find((item) => item.id === task.objectiveId)!;
     const checker = spec.checkers.find((item) => item.id === task.checkerId)!;
+    const priorRows = this.database.prepare(`
+      SELECT activity_attempt_id,outcome_status,response_json,details_json,source_refs_json,occurred_at
+      FROM learning_events
+      WHERE course_id=? AND lesson_id=? AND activity_id=? AND objective_id=? AND task_id=?
+      ORDER BY occurred_at DESC,rowid DESC LIMIT 24
+    `).all(input.courseId, input.lessonId, spec.id, objective.id, task.id) as Array<{
+      activity_attempt_id: string; outcome_status: "correct" | "incorrect"; response_json: string;
+      details_json: string | null; source_refs_json: string; occurred_at: string;
+    }>;
+    const latestByAttempt = new Map<string, (typeof priorRows)[number]>();
+    for (const row of priorRows) if (!latestByAttempt.has(row.activity_attempt_id)) latestByAttempt.set(row.activity_attempt_id, row);
+    const repeatedIncorrect: typeof priorRows = [];
+    for (const row of latestByAttempt.values()) {
+      if (row.outcome_status !== "incorrect") break;
+      repeatedIncorrect.push(row);
+    }
+    const recurringDifficulties = repeatedIncorrect.length >= 2 ? [{
+      concept: objective.concept,
+      task: task.prompt,
+      independentAttempts: repeatedIncorrect.length,
+      evidence: repeatedIncorrect.slice(0, 3).map((row) => ({
+        response: JSON.parse(row.response_json),
+        checkerDetails: row.details_json ? JSON.parse(row.details_json) : null,
+        sourceRefs: JSON.parse(row.source_refs_json),
+        occurredAt: row.occurred_at,
+      })),
+    }] : [];
     return {
       attemptId: attempt.id,
       status: attempt.status,
@@ -331,6 +358,7 @@ export class LearningActivityService {
       observedResponses: attempt.responses.slice(-3).map((item) => ({ taskId: item.taskId, response: item.response, checker: item.result })),
       uncertainty: attempt.responses.slice(-3).filter((item) => item.result.status === "unknown" || item.result.status === "unsupported").map((item) => item.result.summary),
       inferredMisconceptions: [],
+      recurringDifficulties,
     };
   }
 

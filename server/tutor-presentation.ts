@@ -186,7 +186,10 @@ export function renderTutorResponse(response: TutorStudentResponse): string {
       }).join("").replace(/\$\$(?=\$)/g, () => "$$\n").replace(/\$(?=\$\$)/g, () => "$\n").replace(/\n{3,}/g, "\n\n");
     }).join("");
   const notice = response.evidence ? groundingNotice(response.evidence) : null;
-  return notice ? `${notice}\n\n${rendered}` : rendered;
+  const citationWarning = response.rejectedCitationCount > 0
+    ? `Citation check · ${response.rejectedCitationCount} citation${response.rejectedCitationCount === 1 ? '' : 's'} could not be matched to retrieved course evidence. Citation support for this answer may be incomplete; check the source links.`
+    : null;
+  return [notice, citationWarning, rendered].filter((part): part is string => Boolean(part)).join('\n\n');
 }
 
 export function projectTutorContexts(contexts: TutorContextItem[], includeRawCanvasMetadata: boolean): TutorContextItem[] {

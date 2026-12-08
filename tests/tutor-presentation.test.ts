@@ -22,6 +22,11 @@ describe("Tutor student response", () => {
     expect(out).toBe("Hello.");
   });
 
+  it("warns the student when the model's citation did not match retrieved evidence", () => {
+    const out = renderTutorResponse({ answer: "The answer is 21.8 degrees.", citations: [], rejectedCitationCount: 1 });
+    expect(out).toBe("Citation check · 1 citation could not be matched to retrieved course evidence. Citation support for this answer may be incomplete; check the source links.\n\nThe answer is 21.8 degrees.");
+  });
+
   it("returns only validated sources cited in the answer", () => {
     const answer = `The claim is supported [wrong label](#studyai-citation=${encodeURIComponent(cited.sourceRef)}). [fake](#studyai-citation=unknown-ref)`;
     const response = presentTutorResponse(answer, [cited, unused]);
