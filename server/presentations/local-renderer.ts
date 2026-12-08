@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import AdmZip from "adm-zip";
-import type { PresentonGenerateRequest } from "./compile";
+import type { LocalDeckGenerateRequest } from "./compile";
+import sharp from "sharp";
 import type { RenderedDeck } from "./renderer";
 
 /**
@@ -35,6 +36,7 @@ function escapeXml(value: string): string {
 }
 
 type ParsedSlide = { title: string; body: string };
+type EmbeddedVisual = { relationshipId: string; path: string; altText: string; attributionText?: string; bytes: Buffer };
 
 function parseSlide(markdown: string, index: number): ParsedSlide {
   const lines = markdown.split(/\r?\n/);
@@ -62,9 +64,16 @@ function textShape(id: number, name: string, text: string, x: number, y: number,
     + `</p:sp>`;
 }
 
-function slideXml(slide: ParsedSlide): string {
+function pictureShape(visual: EmbeddedVisual): string {
+  return `<p:pic><p:nvPicPr><p:cNvPr id="4" name="StudyAI visual" descr="${escapeXml(visual.altText.slice(0, 500))}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
+    + `<p:blipFill><a:blip r:embed="${visual.relationshipId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>`
+    + `<p:spPr><a:xfrm><a:off x="5400000" y="1280160"/><a:ext cx="3300000" cy="3000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+}
+
+function slideXml(slide: ParsedSlide, visual?: EmbeddedVisual): string {
   const shapes = textShape(2, "Title", slide.title, 457200, 274638, 8229600, 900000, 2800, true)
-    + (slide.body ? textShape(3, "Body", slide.body, 457200, 1280160, 8229600, 3600000, 1800, false) : "");
+    + (slide.body ? textShape(3, "Body", slide.body, 457200, 1280160, visual ? 4400000 : 8229600, 3300000, 1800, false) : "")
+    + (visual ? pictureShape(visual) + (visual.attributionText ? textShape(5, "Visual attribution", visual.attributionText.slice(0, 350), 5400000, 4380000, 3300000, 380000, 900, false) : "") : "");
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
     + `<p:sld xmlns:a="${A}" xmlns:r="${R}" xmlns:p="${P}"><p:cSld><p:spTree>`
     + `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>`
@@ -122,15 +131,30 @@ function layoutXml(): string {
 
 export type LocalRendererDeps = { outputDir: string };
 
-export async function renderLocalDeck(request: PresentonGenerateRequest, deps: LocalRendererDeps): Promise<RenderedDeck> {
+export async function renderLocalDeck(request: LocalDeckGenerateRequest, deps: LocalRendererDeps): Promise<RenderedDeck> {
   const slides = (request.slides_markdown.length ? request.slides_markdown : ["# Study deck"]).map(parseSlide);
   const id = randomUUID();
   const zip = new AdmZip();
+  const visuals = new Map<number, EmbeddedVisual>();
+  let totalVisualBytes = 0;
+  for (const [index, asset] of (request.visualAssets ?? []).entries()) {
+    if (visuals.size >= 8 || totalVisualBytes >= 20 * 1024 * 1024) break;
+    if (!Number.isInteger(asset.slideNumber) || asset.slideNumber < 1 || asset.slideNumber > slides.length || visuals.has(asset.slideNumber) || asset.bytes.byteLength > 5 * 1024 * 1024) continue;
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(asset.mimeType)) continue;
+    try {
+      const png = await sharp(asset.bytes, { limitInputPixels: 16_000_000 }).rotate().resize({ width: 1600, height: 1200, fit: "inside", withoutEnlargement: true }).png().toBuffer();
+      if (png.byteLength > 5 * 1024 * 1024 || totalVisualBytes + png.byteLength > 20 * 1024 * 1024) continue;
+      totalVisualBytes += png.byteLength;
+      const visual = { relationshipId: "rId2", path: `ppt/media/studyai-image-${index + 1}.png`, altText: asset.altText, attributionText: asset.attributionText, bytes: png };
+      visuals.set(asset.slideNumber, visual);
+      zip.addFile(visual.path, png);
+    } catch { /* unsupported or corrupt optional image */ }
+  }
 
   const overrides = slides.map((_, index) => `<Override PartName="/ppt/slides/slide${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("");
   zip.addFile("[Content_Types].xml", Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
     + `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`
-    + `<Default Extension="xml" ContentType="application/xml"/>`
+    + `<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>`
     + `<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>`
     + `<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`
     + `<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`
@@ -178,9 +202,10 @@ export async function renderLocalDeck(request: PresentonGenerateRequest, deps: L
 
   slides.forEach((slide, index) => {
     const n = index + 1;
-    zip.addFile(`ppt/slides/slide${n}.xml`, Buffer.from(slideXml(slide)));
+    const visual = visuals.get(n);
+    zip.addFile(`ppt/slides/slide${n}.xml`, Buffer.from(slideXml(slide, visual)));
     zip.addFile(`ppt/slides/_rels/slide${n}.xml.rels`, Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
-      + `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`));
+      + `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${visual ? `<Relationship Id="${visual.relationshipId}" Type="${R}/image" Target="../media/${visual.path.split("/").pop()}"/>` : ""}</Relationships>`));
   });
 
   const file = `${id}/deck.pptx`;

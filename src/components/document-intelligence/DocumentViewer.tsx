@@ -3,7 +3,7 @@ import { Document as PdfDocument, Page, pdfjs } from "react-pdf";
 import { ChevronLeft, ChevronRight, Minus, Plus, Search, X } from "lucide-react";
 import "react-pdf/dist/Page/TextLayer.css";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { DOCUMENT_API, type DocumentData, type UnitType, requestJson, sourceDocumentUrl, parseSourceReference } from "./api.js";
+import { DOCUMENT_API, type DocumentData, type UnitType, requestJson, sourceAssetUrl, sourceDocumentUrl, parseSourceReference } from "./api.js";
 import { clampUnitNumber, findDocumentMatches, nextMatchIndex } from "./navigation.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -107,6 +107,7 @@ export function DocumentViewer({ documentId, courseId, sourceRef, onClose }: Pro
           {error && <div className="di-error">{error}</div>}
           {citationError && <div className="di-error" data-testid="citation-error">{citationError}</div>}
           {citedPassage && <div className="di-cited-passage" data-testid="cited-passage"><span>Cited passage</span><blockquote><mark>{citedPassage}</mark></blockquote></div>}
+          {source?.assetId && <div className="di-source-visual" data-source-visual><img src={sourceAssetUrl(source.assetId, courseId)} alt={citedPassage || "Course source visual"} loading="lazy" /></div>}
           {!document && !error && <div className="di-loading">Opening document…</div>}
           {document && isPdf && <div className="di-pdf-canvas">
             <PdfDocument file={DOCUMENT_API + "/documents/" + encodeURIComponent(documentId) + "/file?course=" + encodeURIComponent(courseId)} onLoadSuccess={({ numPages }) => { setPageCount(numPages); setCurrentPage((page) => Math.min(page, numPages)); }} onLoadError={(reason) => setError(reason.message)} loading="Loading PDF…" error="Could not render this PDF.">

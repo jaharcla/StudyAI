@@ -1,17 +1,28 @@
 export const DOCUMENT_API = "/api/document-intelligence";
 
 export type UnitType = "page" | "slide" | "text";
-export type SourceReference = { documentId: string; unitType: UnitType; unitNumber: number; chunkIndex: number };
-export type SearchHit = { documentId: string; title: string; filename: string; unitType: UnitType; unitNumber: number; chunkIndex: number; sourceRef: string; excerpt: string; score: number };
+export type SourceReference = { documentId: string; unitType: UnitType; unitNumber: number; chunkIndex: number; assetId?: string };
+export type SearchHit = { documentId: string; title: string; filename: string; unitType: UnitType; unitNumber: number; chunkIndex: number; sourceRef: string; excerpt: string; score: number; modality?: "text" | "visual"; assetId?: string; mimeType?: string; assetStatus?: string };
 export type LibraryDocument = { id: string; courseId: string; lessonId?: string | null; title: string; filename: string; mimeType: string; importedAt: string; unitCount: number; chunkCount: number };
 export type DocumentData = LibraryDocument & { units: Array<{ type: UnitType; number: number; title?: string; text: string }> };
 
 export function parseSourceReference(sourceRef: string): SourceReference | undefined {
-  const match = sourceRef.match(/^studyai:\/\/document\/([^/]+)\/(page|slide|text)\/(\d+)\?chunk=(\d+)$/);
+  const match = sourceRef.match(/^studyai:\/\/document\/([^/]+)\/(page|slide|text)\/(\d+)\?(?:chunk=(\d+)|asset=([^&]+))$/);
   if (!match) return undefined;
   try {
-    return { documentId: decodeURIComponent(match[1]), unitType: match[2] as UnitType, unitNumber: Number(match[3]), chunkIndex: Number(match[4]) };
+    const assetId = match[5] ? decodeURIComponent(match[5]) : undefined;
+    return {
+      documentId: decodeURIComponent(match[1]),
+      unitType: match[2] as UnitType,
+      unitNumber: Number(match[3]),
+      chunkIndex: match[4] ? Number(match[4]) : -1,
+      ...(assetId ? { assetId } : {}),
+    };
   } catch { return undefined; }
+}
+
+export function sourceAssetUrl(assetId: string, courseId: string): string {
+  return DOCUMENT_API + "/assets/" + encodeURIComponent(assetId) + "/file?course=" + encodeURIComponent(courseId);
 }
 
 export function sourceDocumentUrl(documentId: string, courseId: string, file = false): string {

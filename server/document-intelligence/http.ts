@@ -4,8 +4,14 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type Database from "better-sqlite3";
 import { getStudyAIConfig, LOOPBACK_HOST } from "../config.js";
-import { deleteDocument, getDocument, getDocumentFile, getDocumentLocation, importDocumentsIndividually, listDocuments, MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_FILE_BYTES, retrieveCourseDocuments, searchDocuments } from "./service.js";
+import { deleteDocument, getDocument, getDocumentFile, getDocumentLocation, getSourceAssetFile, importDocumentsIndividually, listDocuments, listNotebooks, createNotebook, setNotebookDocuments, MAX_BATCH_BYTES, MAX_BATCH_FILES, MAX_FILE_BYTES, retrieveCourseDocumentsHybrid, searchDocuments } from "./service.js";
 import type { ImportFile } from "./types.js";
+import {
+  enqueueCourseEmbeddingReindex,
+  getLatestCourseEmbeddingJob,
+  resumePendingEmbeddingJobs,
+  retryCourseEmbeddingJob,
+} from "../retrieval/indexer.js";
 
 const MAX_REQUEST_BYTES = 70 * 1024 * 1024;
 const MAX_CHUNK_BYTES = 3 * 1024 * 1024;
@@ -15,6 +21,7 @@ type Handler = (request: IncomingMessage, response: ServerResponse) => Promise<b
 const responseOrigins = new WeakMap<ServerResponse, string>();
 
 export function createDocumentIntelligenceHandler(db: Database.Database, storageRoot?: string): Handler {
+  resumePendingEmbeddingJobs(db);
   return async (request, response) => {
     const cfg = getStudyAIConfig();
     const requestOriginHeader = request.headers.origin as string | undefined;
@@ -22,9 +29,31 @@ export function createDocumentIntelligenceHandler(db: Database.Database, storage
     responseOrigins.set(response, origin);
     const url = new URL(request.url ?? "/", `http://${LOOPBACK_HOST}`);
     if (url.pathname.startsWith("/api/document-intelligence/") && request.method === "OPTIONS") {
-      response.writeHead(204, { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" });
+      response.writeHead(204, { "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" });
       response.end();
       return true;
+    }
+    if (url.pathname === "/api/document-intelligence/notebooks" && request.method === "GET") {
+      const course = url.searchParams.get("course") ?? "";
+      if (!course) return send(response, 400, { error: "course is required." });
+      try { return send(response, 200, { notebooks: listNotebooks(db, course) }); } catch (error) { return sendError(response, error); }
+    }
+    if (url.pathname === "/api/document-intelligence/notebooks" && request.method === "POST") {
+      try {
+        const input = await readJson(request);
+        if (typeof input.courseId !== "string" || typeof input.title !== "string") return send(response, 400, { error: "courseId and title are required." });
+        return send(response, 201, { notebook: createNotebook(db, input.courseId, input.title) });
+      } catch (error) { return sendError(response, error); }
+    }
+    const notebookDocumentsMatch = url.pathname.match(/^\/api\/document-intelligence\/notebooks\/([^/]+)\/documents$/);
+    if (notebookDocumentsMatch && request.method === "PUT") {
+      try {
+        const input = await readJson(request);
+        if (typeof input.courseId !== "string" || !isStringArray(input.documentIds)) return send(response, 400, { error: "courseId and a string documentIds array are required." });
+        const notebookId = decodeURIComponent(notebookDocumentsMatch[1]);
+        setNotebookDocuments(db, input.courseId, notebookId, input.documentIds);
+        return send(response, 200, { updated: true });
+      } catch (error) { return sendError(response, error); }
     }
     if (url.pathname === "/api/document-intelligence/import" && request.method === "POST") {
       try {
@@ -93,17 +122,69 @@ export function createDocumentIntelligenceHandler(db: Database.Database, storage
       if (!course || query.length > 500) return send(response, 400, { error: "A course and query of at most 500 characters are required." });
       try { return send(response, 200, { results: searchDocuments(db, course, query) }); } catch (error) { return sendError(response, error); }
     }
+    if (url.pathname.startsWith("/api/document-intelligence/embeddings/")) {
+      if (process.env.RETRIEVAL_CLIP_SEMANTIC !== "1") {
+        return send(response, 409, { error: "Semantic retrieval is disabled. Set RETRIEVAL_CLIP_SEMANTIC=1 and restart the server." });
+      }
+      if (request.method === "POST" && url.pathname === "/api/document-intelligence/embeddings/reindex") {
+        try {
+          const input = await readJson(request);
+          const course = typeof input.courseId === "string" ? input.courseId.trim() : "";
+          if (!course || !db.prepare("SELECT id FROM courses WHERE id=?").get(course)) return send(response, 404, { error: "Course not found." });
+          return send(response, 202, { job: enqueueCourseEmbeddingReindex(db, course) });
+        } catch (error) { return sendError(response, error); }
+      }
+      if (request.method === "GET" && url.pathname === "/api/document-intelligence/embeddings/jobs") {
+        const course = url.searchParams.get("course") ?? "";
+        if (!course || !db.prepare("SELECT id FROM courses WHERE id=?").get(course)) return send(response, 404, { error: "Course not found." });
+        try { return send(response, 200, { job: getLatestCourseEmbeddingJob(db, course) ?? null }); } catch (error) { return sendError(response, error); }
+      }
+      if (request.method === "POST" && url.pathname === "/api/document-intelligence/embeddings/jobs/retry") {
+        try {
+          const input = await readJson(request);
+          const course = typeof input.courseId === "string" ? input.courseId.trim() : "";
+          const jobId = typeof input.jobId === "string" ? input.jobId.trim() : "";
+          if (!course || !db.prepare("SELECT id FROM courses WHERE id=?").get(course)) return send(response, 404, { error: "Course not found." });
+          if (!jobId) return send(response, 400, { error: "jobId is required." });
+          return send(response, 202, { job: retryCourseEmbeddingJob(db, course, jobId) });
+        } catch (error) { return sendError(response, error); }
+      }
+    }
     if (url.pathname === "/api/document-intelligence/retrieve" && request.method === "GET") {
       const course = url.searchParams.get("course") ?? "";
       const query = url.searchParams.get("q") ?? "";
       if (!course || query.length > 500) return send(response, 400, { error: "A course and query of at most 500 characters are required." });
-      try { return send(response, 200, retrieveCourseDocuments(db, course, query)); } catch (error) { return sendError(response, error); }
+      const notebookId = url.searchParams.get("notebook") ?? undefined;
+      if (notebookId && !db.prepare("SELECT id FROM notebooks WHERE id=? AND course_id=?").get(notebookId, course)) return send(response, 404, { error: "Notebook not found in this course." });
+      try { return send(response, 200, await retrieveCourseDocumentsHybrid(db, course, query, 8, notebookId)); } catch (error) { return sendError(response, error); }
     }
     if (url.pathname === "/api/document-intelligence/documents" && request.method === "GET") {
       const course = url.searchParams.get("course") ?? "";
       const query = url.searchParams.get("q") ?? "";
       if (!course || query.length > 500) return send(response, 400, { error: "A course and query of at most 500 characters are required." });
       try { return send(response, 200, listDocuments(db, course, query)); } catch (error) { return sendError(response, error); }
+    }
+    const assetMatch = url.pathname.match(/^\/api\/document-intelligence\/assets\/([^/]+)\/file$/);
+    if (assetMatch && request.method === "GET") {
+      const course = url.searchParams.get("course") ?? "";
+      if (!course) return send(response, 400, { error: "course is required." });
+      let assetId: string;
+      try { assetId = decodeURIComponent(assetMatch[1]); } catch { return send(response, 400, { error: "Invalid asset ID." }); }
+      try {
+        const asset = await getSourceAssetFile(db, course, assetId);
+        if (!asset) return send(response, 404, { error: "Source visual not found in this course." });
+        response.writeHead(200, {
+          "content-type": asset.mimeType,
+          "content-length": String(asset.bytes.byteLength),
+          "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(asset.filename),
+          "x-content-type-options": "nosniff",
+          "access-control-allow-origin": origin,
+          "access-control-allow-headers": "content-type",
+          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+        });
+        response.end(asset.bytes);
+        return true;
+      } catch (error) { return sendError(response, error); }
     }
     const documentMatch = url.pathname.match(/^\/api\/document-intelligence\/documents\/([^/]+)(?:\/(file))?$/);
     if (documentMatch) {
@@ -115,7 +196,7 @@ export function createDocumentIntelligenceHandler(db: Database.Database, storage
         try {
           const file = await getDocumentFile(db, course, documentId);
           if (!file) return send(response, 404, { error: "Document not found in this course." });
-          response.writeHead(200, { "content-type": file.mimeType, "content-length": String(file.bytes.byteLength), "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(file.filename), "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" });
+          response.writeHead(200, { "content-type": file.mimeType, "content-length": String(file.bytes.byteLength), "content-disposition": "inline; filename*=UTF-8''" + encodeURIComponent(file.filename), "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" });
           response.end(file.bytes);
           return true;
         } catch (error) { return sendError(response, error); }
@@ -140,6 +221,10 @@ export function createDocumentIntelligenceHandler(db: Database.Database, storage
     }
     return false;
   };
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item): item is string => typeof item === "string");
 }
 
 function decodeBase64Field(value: unknown, label: string): Buffer {
@@ -181,7 +266,7 @@ async function readJson(request: IncomingMessage): Promise<Record<string, unknow
 }
 
 function send(response: ServerResponse, status: number, value: unknown): boolean {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": responseOrigins.get(response) ?? getStudyAIConfig().webOrigin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" });
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": responseOrigins.get(response) ?? getStudyAIConfig().webOrigin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS" });
   response.end(JSON.stringify(value));
   return true;
 }

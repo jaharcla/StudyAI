@@ -20,6 +20,8 @@ import { buildConceptGraph } from "./concept-graph.js";
 import { createLearningHandler } from "./learning/http.js";
 import { createStudioHandler } from "./studio/http.js";
 import { createSlideDeckHandler } from "./presentations/http.js";
+import { createStockImageHandler } from "./stock-images/http.js";
+import { createGeneratedImageHandler } from "./generated-images/http.js";
 import { renderLocalDeck } from "./presentations/local-renderer.js";
 import { artifactDataDir } from "./presentations/paths.js";
 import { extractDocument } from "./document-intelligence/extract.js";
@@ -75,6 +77,8 @@ const slideDeckHandler = createSlideDeckHandler(db, {
     return document.units.map((unit) => unit.text).join("\n");
   },
 }, resolveAllowedOrigin, artifactsDir);
+const stockImageHandler = createStockImageHandler(resolveAllowedOrigin);
+const generatedImageHandler = createGeneratedImageHandler(resolveAllowedOrigin);
 const activityService = new LearningActivityService(db, learningService);
 const activityHandler = createLearningActivityHandler(activityService, resolveAllowedOrigin);
 const canvasAnalysisHandler = createCanvasAnalysisHandler(db, resolveAllowedOrigin);
@@ -92,6 +96,8 @@ const server = createServer(async (req, res) => {
   if (await learningHandler(req, res)) return;
   if (await studioHandler(req, res)) return;
   if (await slideDeckHandler(req, res)) return;
+if (await stockImageHandler(req, res)) return;
+if (await generatedImageHandler(req, res)) return;
   if (await documentHandler(req, res)) return;
   if (await canvasRecognitionHandler(req, res)) return;
   if (await canvasPersistenceHandler(req, res)) return;

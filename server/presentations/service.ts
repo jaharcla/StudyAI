@@ -2,13 +2,16 @@ import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import { findDeckTemplate } from "./templates";
-import { compileSlideDeck, type PresentonGenerateRequest } from "./compile";
+import { compileSlideDeck, type LocalDeckGenerateRequest } from "./compile";
 import { PresentationRendererUnavailable, type RenderedDeck } from "./renderer";
 import { sanitizeCourseText } from "./sanitize";
 import { validateDeckText, validateRenderedSlides } from "./validate";
 import { decideRepair } from "./repair";
 import { initializeStudioSchema } from "../studio/schema";
-import { buildGrounding } from "../studio/grounding";
+import { buildGroundingHybrid } from "../studio/grounding";
+import { searchWikimediaCommons } from "../stock-images/service.js";
+import { generateImage } from "../generated-images/service.js";
+import { getSourceAssetFile, parseSourceReference } from "../document-intelligence/service.js";
 import type { Grounding, StudioSource } from "../studio/contracts";
 import type { SlideDeckComponent } from "../../src/artifacts/package";
 import { sourceLabel } from "../../src/studio/api";
@@ -16,9 +19,26 @@ import { sourceLabel } from "../../src/studio/api";
 export const SlideDeckGenerateSchema = z.object({
   courseId: z.string().min(1).max(512),
   lessonId: z.string().min(1).max(512),
+  notebookId: z.string().min(1).max(512).optional(),
   focus: z.string().trim().min(1).max(500).optional().default("Key concepts and mechanisms"),
   templateId: z.string().min(1).max(80).optional().default("general-en"),
+  includeStockImages: z.boolean().optional().default(false),
+  generatedImagePrompt: z.string().trim().max(2000).optional(),
 }).strict();
+
+export type ReviewedSlideDeckClaim = {
+  claim: string;
+  sourceRef: string;
+  excerpt: string;
+  relationship: "direct" | "interpretation" | "extension" | "unresolved-conflict";
+  confidence?: number;
+  evidenceReview?: { outcome: "matched-excerpt" | "needs-review"; reason: string };
+};
+
+export type ReviewedSlideDeckComponent = Omit<SlideDeckComponent, "claims" | "slides"> & {
+  claims?: ReviewedSlideDeckClaim[];
+  slides: Array<Omit<SlideDeckComponent["slides"][number], "claims"> & { claims: ReviewedSlideDeckClaim[] }>;
+};
 
 export type SlideDeckArtifact = {
   id: string;
@@ -26,7 +46,7 @@ export type SlideDeckArtifact = {
   lessonId: string;
   kind: "slide_deck";
   title: string;
-  content: SlideDeckComponent;
+  content: ReviewedSlideDeckComponent;
   sourceRefs: string[];
   createdAt: string;
   collection: string;
@@ -37,10 +57,13 @@ export type SlideDeckArtifact = {
 export const DECK_RENDER_NOTICE = "Your deck's slides and citations are ready, but the .pptx couldn't be saved. Try building it again to export.";
 export const DECK_DOWNLOAD_NOTICE = "This deck has no .pptx file. Build it again to export a downloadable copy.";
 
+export type SlideDeckRenderVisual = import("./compile").DeckVisualImage;
+export type SlideDeckRenderRequest = LocalDeckGenerateRequest;
+
 export type SlideDeckDeps = {
-  renderer: (request: PresentonGenerateRequest) => Promise<RenderedDeck>;
+  renderer: (request: SlideDeckRenderRequest) => Promise<RenderedDeck>;
   readDeckText: (path: string) => Promise<string>;
-  ground?: (db: Database.Database, courseId: string, lessonId: string, focus: string) => Grounding;
+  ground?: (db: Database.Database, courseId: string, lessonId: string, focus: string, notebookId?: string) => Grounding | Promise<Grounding>;
   inspect?: (presentationId: string) => Promise<Array<Record<string, unknown>>>;
 };
 
@@ -56,7 +79,7 @@ function toArtifact(row: Row): SlideDeckArtifact {
     lessonId: row.lesson_id,
     kind: "slide_deck",
     title: row.title,
-    content: JSON.parse(row.content) as SlideDeckComponent,
+    content: JSON.parse(row.content) as ReviewedSlideDeckComponent,
     sourceRefs: JSON.parse(row.source_refs) as string[],
     createdAt: row.created_at,
     collection: row.collection,
@@ -79,7 +102,42 @@ function humanSlideTitle(source: StudioSource, objective: string, used: Set<stri
   return title;
 }
 
-function buildComponent(grounding: Grounding, templateId: string, objective: string): SlideDeckComponent {
+function courseVisualAsset(source: StudioSource) {
+  if (source.modality !== "visual" || !source.assetId) return undefined;
+  const sourceAssetId = source.assetId;
+  const pageOrSlide = source.sourcePage ?? Number(source.location.match(/(?:page|slide)\s+(\d+)/i)?.[1] ?? 0);
+  if (!pageOrSlide) return undefined;
+  const altText = source.excerpt.trim() || `Course visual from ${source.title}, ${source.location}`;
+  return {
+    assetId: `course-${sourceAssetId}`,
+    source: "course" as const,
+    provenance: {
+      sourceRef: source.ref,
+      pageOrSlide,
+      retrievalMethod: "course-document-visual-retrieval",
+      confidence: 0.7,
+    },
+    altText,
+    caption: `${source.title} · ${source.location}`,
+    rights: {
+      licenseId: "course-material",
+      usageScope: "private-course-study-artifact",
+      attributionRequired: false,
+      redistributionAllowed: false,
+    },
+    role: "evidence" as const,
+    loadState: { status: "pending" as const, fallback: { placeholderKind: "course-source-visual" } },
+    courseGrounding: {
+      sourceRef: source.ref,
+      pageOrSlide,
+      retrievalMethod: "course-document-visual-retrieval",
+      confidence: 0.7,
+    },
+    labels: ["Course source visual", "Image meaning not independently verified"],
+  };
+}
+
+function buildComponent(grounding: Grounding, templateId: string, objective: string): ReviewedSlideDeckComponent {
   const refs: string[] = [];
   const retrieved = new Map<string, string>();
   for (const source of grounding.sources.slice(0, 5)) {
@@ -87,18 +145,44 @@ function buildComponent(grounding: Grounding, templateId: string, objective: str
     retrieved.set(source.ref, source.excerpt);
   }
   const usedTitles = new Set<string>([grounding.focus]);
-  const slides: SlideDeckComponent["slides"] = [{ role: "title", title: grounding.focus, claims: [] }];
+  const slides: ReviewedSlideDeckComponent["slides"] = [{ role: "title", title: grounding.focus, claims: [] }];
   for (const source of grounding.sources.slice(0, 5)) {
-    const excerpt = sanitizeCourseText(source.excerpt).slice(0, 3000);
+    const rawExcerpt = source.excerpt;
+    const excerpt = sanitizeCourseText(rawExcerpt).slice(0, 3000);
+    const claimText = excerpt.slice(0, 500);
+    const retrievedChunk = retrieved.get(source.ref);
+    const sanitizedChunk = retrievedChunk ? sanitizeCourseText(retrievedChunk).slice(0, 3000) : undefined;
+    const sourceMatch = source.ref.trim().length > 0
+      && retrieved.has(source.ref)
+      && retrievedChunk !== undefined
+      && retrievedChunk.length > 0
+      && sanitizedChunk !== undefined
+      && sanitizedChunk.includes(excerpt)
+      && excerpt.length > 0;
+    if (source.modality === "visual") {
+      const visual = courseVisualAsset(source);
+      slides.push({
+        role: "mechanism",
+        title: `Course visual · ${source.title} · ${source.location}`.slice(0, 120),
+        claims: [],
+        ...(visual ? { visualAssets: [visual] } : {}),
+        notes: "Retrieved from course material. Inspect the cited source; image contents are not independently verified.",
+      });
+      continue;
+    }
     slides.push({
       role: "mechanism",
       title: humanSlideTitle(source, objective, usedTitles),
       claims: [{
-        claim: excerpt.slice(0, 500),
+        claim: claimText,
         sourceRef: source.ref,
         excerpt,
         relationship: "direct",
+        evidenceReview: sourceMatch
+          ? { outcome: "matched-excerpt", reason: "Source excerpt matched · claim not semantically verified" }
+          : { outcome: "needs-review", reason: "Direct claim failed excerpt containment against the retrieved chunk." },
       }],
+      visualAssets: searchCuratedAssets(source.title + " " + excerpt, 1),
       notes: [source.title, source.location].filter(Boolean).join(" · "),
     });
   }
@@ -118,16 +202,72 @@ function buildComponent(grounding: Grounding, templateId: string, objective: str
 export async function generateSlideDeck(db: Database.Database, rawInput: unknown, deps: SlideDeckDeps): Promise<SlideDeckArtifact> {
   initializeStudioSchema(db);
   const input = SlideDeckGenerateSchema.parse(rawInput);
-  const grounding = (deps.ground ?? buildGrounding)(db, input.courseId, input.lessonId, input.focus);
+  if (input.notebookId && !db.prepare("SELECT id FROM notebooks WHERE id=? AND course_id=?").get(input.notebookId, input.courseId)) {
+    throw new Error("Notebook not found in this course.");
+  }
+  const grounding = await (deps.ground ?? buildGroundingHybrid)(db, input.courseId, input.lessonId, input.focus, input.notebookId);
   if (!grounding.sources.length && !grounding.concepts.length && !grounding.canvas.length) {
     throw new Error("No course sources, concepts or canvas knowledge are available for this lesson yet.");
   }
 
   const component = buildComponent(grounding, input.templateId, grounding.focus);
-  const template = findDeckTemplate(component.templateId);
-  let request = compileSlideDeck(component, template);
-  let rendered: RenderedDeck | undefined;
   let notice: string | undefined;
+  const extraImages = new Map<string, { bytes: Buffer; mimeType: string }>();
+  if (input.generatedImagePrompt) {
+    try {
+      const generated = await generateImage(input.generatedImagePrompt);
+      const slide = component.slides.find((item) => item.claims.length > 0) ?? component.slides[0];
+      slide.visualAssets = [...(slide.visualAssets ?? []), {
+        assetId: generated.id, source: "generated", altText: `AI generated illustration: ${input.generatedImagePrompt.slice(0, 180)}`,
+        caption: "AI-generated visual · not verified",
+        provenance: { source: "generated", provider: "OmniRoute", model: generated.provenance.model, prompt: generated.provenance.prompt, egressPolicyId: generated.provenance.egressPolicy, generatedAt: generated.provenance.generatedAt },
+        rights: { licenseId: "Provider terms apply", usageScope: "Study artifact illustration", attributionRequired: false, redistributionAllowed: false },
+        role: "illustrative", loadState: { status: "pending" }, labels: ["Generated · not verified", "General label"],
+      }];
+      extraImages.set(generated.id, { bytes: generated.bytes, mimeType: generated.mimeType });
+    } catch { notice = "The deck is ready, but the optional AI image could not be generated. Check the configured image model and try again."; }
+  }
+  if (input.includeStockImages) {
+    try {
+      const candidates = await searchWikimediaCommons(input.focus, 2);
+      const targets = component.slides.filter((slide) => slide.claims.length > 0);
+      candidates.forEach((image, index) => {
+        const slide = targets[index];
+        if (!slide) return;
+        const assetId = image.id;
+        const attributionText = `“${image.title}” · ${image.attributionText} · ${image.licenseId}`;
+        extraImages.set(assetId, { bytes: image.bytes, mimeType: image.mimeType });
+        slide.visualAssets = [...(slide.visualAssets ?? []), {
+          assetId, source: "stock", altText: image.title, caption: attributionText,
+          provenance: { source: "stock", provider: "Wikimedia Commons", licenseId: image.licenseId, attributionText, fetchUrl: image.descriptionUrl, licenseVerifiedAt: new Date().toISOString() },
+          rights: { licenseId: image.licenseId, usageScope: "Study artifact illustration", attributionRequired: true, redistributionAllowed: true },
+          role: "illustrative", loadState: { status: "pending" }, labels: ["General label"],
+        }];
+      });
+    } catch { notice = notice ?? "The deck is ready, but licensed stock images could not be retrieved."; }
+  }
+  const renderVisuals: SlideDeckRenderVisual[] = [];
+  for (const [slideIndex, slide] of component.slides.entries()) {
+    for (const asset of (slide.visualAssets ?? []).slice(0, 2)) {
+      let file = extraImages.get(asset.assetId);
+      if (!file && asset.source === "course" && asset.courseGrounding?.sourceRef) {
+        try {
+          const ref = parseSourceReference(asset.courseGrounding.sourceRef);
+          if (ref.assetId) {
+            const courseAsset = await getSourceAssetFile(db, input.courseId, ref.assetId);
+            if (courseAsset) file = { bytes: courseAsset.bytes, mimeType: courseAsset.mimeType };
+          }
+        } catch { /* keep the web viewer fallback if a source visual is unavailable */ }
+      }
+      if (file && file.bytes.byteLength <= 5 * 1024 * 1024) {
+        const provenance = asset.provenance as { attributionText?: string };
+        renderVisuals.push({ slideNumber: slideIndex + 1, bytes: file.bytes, mimeType: file.mimeType, altText: asset.altText, ...(provenance.attributionText ? { attributionText: provenance.attributionText } : asset.source === "stock" ? { attributionText: asset.caption ?? "Wikimedia Commons source" } : asset.source === "generated" ? { attributionText: "AI generated · not verified" } : {}) });
+      }
+    }
+  }
+  const template = findDeckTemplate(component.templateId);
+  let request: SlideDeckRenderRequest = { ...compileSlideDeck(component, template), visualAssets: renderVisuals };
+  let rendered: RenderedDeck | undefined;
   try {
     for (let generation = 1; generation <= 2; generation++) {
       rendered = await deps.renderer(request);
@@ -152,7 +292,7 @@ export async function generateSlideDeck(db: Database.Database, rawInput: unknown
     const missing = error instanceof PresentationRendererUnavailable
       || error instanceof Error && /fetch failed|ECONNREFUSED|network/i.test(error.message);
     if (!missing) throw error;
-    notice = DECK_RENDER_NOTICE;
+    notice = notice ? `${notice} ${DECK_RENDER_NOTICE}` : DECK_RENDER_NOTICE;
     rendered = undefined;
   }
 

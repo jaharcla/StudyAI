@@ -111,7 +111,7 @@ export function presentTutorResponse(answer: string, candidates: readonly TutorC
     .replace(/(?<![\p{L}\p{N}_])\(\s*\)(?![\p{L}\p{N}_])/gu, () => { rejectedCitationCount++; return " "; });
   const redacted = options.redactCanvasIds === false
     ? content
-    : content.replace(/\b(?:q|s|g|o|c):[A-Za-z0-9:_-]{3,}/g, "the referenced canvas item");
+    : redactCanvasIdentifiers(content, options.canvasRefs);
   const cleaned = (rejectedCitationCount ? redacted.replace(/[ \t]{2,}/g, " ") : redacted).replace(/[ \t]+([,.;!?])/g, "$1");
   const renderedCitations = [...citations.values()];
   if (!options.linkMentionedSource || renderedCitations.length) return { answer: cleaned, citations: renderedCitations, rejectedCitationCount };
@@ -127,6 +127,15 @@ export function presentTutorResponse(answer: string, candidates: readonly TutorC
   const link = `[${markdownLabel(citation.filename + " · " + citationLocation(citation))}](#studyai-citation=${encodeURIComponent(citation.sourceRef)})`;
   const linkedSourceLine = sourceLine[0].replace(/(^|\n)[ \t]*source\s*:[^\n]*/i, (_line, prefix: string) => `${prefix}Source: ${link}`);
   return { answer: cleaned.replace(sourceLine[0], linkedSourceLine), citations: [citation], rejectedCitationCount };
+}
+
+function redactCanvasIdentifiers(text: string, refs?: ReadonlyMap<string, string>): string {
+  return text.replace(/\b([qsgoc]):([A-Za-z0-9:_-]{3,})/g, (_match, prefix: string, id: string) => {
+    const scope = prefix === "q" ? "quickdraw" : prefix === "s" ? "science" : undefined;
+    const label = scope ? refs?.get(`${scope}:${id}`)?.replace(/[\r\n]+/g, " ").trim().slice(0, 80) : undefined;
+    if (!label) return "the referenced canvas item";
+    return /^[a-z]/.test(label) ? `the ${label}` : `“${label}”`;
+  });
 }
 
 function sanitizeMathDelimiters(line: string): string {

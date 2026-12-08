@@ -106,6 +106,7 @@ function Workspace() {
   const [courseError, setCourseError] = useState("");
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [lessonId, setLessonId] = useState("");
+  const [activeNotebookId, setActiveNotebookId] = useState<string>();
   const [lessonError, setLessonError] = useState("");
   const lessonTitle = humanizeLessonTitle(lessons.find((item) => item.id === lessonId)?.title ?? "");
   const [view, setView] = useState<View>("Canvas");
@@ -125,10 +126,10 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
   const { copilotkit } = useCopilotKit();
   const tutorScope = useRef("");
   useEffect(() => {
-    if (shouldStartNewTutorThread(tutorScope.current, course.id, lessonId)) tutorConfig?.startNewThread();
-    const complete = tutorThreadScope(course.id, lessonId);
+    if (shouldStartNewTutorThread(tutorScope.current, course.id, lessonId, activeNotebookId)) tutorConfig?.startNewThread();
+    const complete = tutorThreadScope(course.id, lessonId, activeNotebookId);
     if (complete) tutorScope.current = complete;
-  }, [course.id, lessonId, tutorConfig]);
+  }, [course.id, lessonId, activeNotebookId, tutorConfig]);
   const [tutor, setTutor] = useState(true);
   const [tutorQuestion, setTutorQuestion] = useState<TutorQuestion | null>(null);
   const [surfaceWork, setSurfaceWork] = useState<SurfaceWork>({ reviewed: 0, artifacts: 0, concepts: 0 });
@@ -501,6 +502,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
   const changeCourse = (next: Course) => {
     setSidebar(false);
     if (next.id === course.id) return;
+    setActiveNotebookId(undefined);
     closeActivity(); setActivityLibraryOpen(false); setStudyReturn(false); setMode("canvas");
     setCourse(next);
     setLessons([]);
@@ -657,7 +659,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     </div>;
   }
 
-  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} /><div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
+  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} notebookId={activeNotebookId} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} /><div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
     {sidebar && <><div className="sidebar-scrim" onClick={() => setSidebar(false)} /><aside className="sidebar" inert={!sidebar}>
       <div className="brand-row"><div className="brand-mark"><Sparkles size={17} /></div><span>study<span className="brand-ai">ai</span></span><button className="icon-button sidebar-close" onClick={() => setSidebar(false)} title="Collapse sidebar"><ChevronLeft size={16} /></button></div>
       <button className="search-button" onClick={() => setSearchOpen(true)} title="Search anything"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></button>
@@ -691,7 +693,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
       <section className="lesson-header"><div><div className="eyebrow"><span className="eyebrow-icon"><Atom size={14} /></span>{course.title || "COURSE"}</div><h1>{lessonTitle || (course.id ? "Choose a lesson" : "Create a course")}</h1><select aria-label="Active lesson" tabIndex={-1} value={lessonId} disabled={!lessons.length} onChange={(event) => changeLesson(event.target.value)}>{lessons.map((item) => <option key={item.id} value={item.id}>{humanizeLessonTitle(item.title)}</option>)}</select><p>{lessonTitle ? `Study materials, notes, and canvas for ${lessonTitle}.` : lessonError || "Select or create a lesson to start studying."}</p></div><button className="button-soft" tabIndex={-1} disabled={!course.id || !lessonId} onClick={() => setMode("study")}><Brain size={15} /> Study this lesson</button></section>
       <div className={`work-area ${view.toLowerCase()}`}>
         {<div className="canvas-pane" hidden={view === "Lecture"}><div className="pane-label"><span>STUDY CANVAS</span><span className="canvas-tip">Draw, diagram, connect ideas</span></div>{course.id && lessonId ? <div className="canvas-workspace"><CanvasStudio key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} theme={dark ? "dark" : "light"} onStatus={updateStatus} onOpenNote={openLinkedNote} onOpenDocument={openLinkedDocument} onSummary={updateCanvasSummary} onSelectedObject={updateSelectedObject} preferredBoardId={preferredBoardId} onBoardState={updateActivityCanvas} activityMode={Boolean(activeActivity)} focusCitation={canvasFocus} surfaceTools={surfaceTools} />{activeActivity && <Suspense fallback={<ModeSurfaceLoading />}><ActivityTaskPanel courseId={course.id} lessonId={lessonId} session={activeActivity} canvas={activityCanvasState} onClose={closeActivity} /></Suspense>}</div> : <div className="canvas-loading">{courseError || lessonError || (course.id ? "Add a lesson to create a canvas." : "Select or create a course to create a canvas.")}</div>}</div>}
-        {(view === "Lecture" || view === "Split") && <div className="lecture-pane">{course.id && <Suspense fallback={<div>Loading course sources…</div>}><DocumentLibrary key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} initialDocumentId={openDocumentId} courses={visibleCourses} onCourseChange={(id) => { const selected = courses.find((item) => item.id === id); if (selected) changeCourse(selected); }} initialSourceRef={openSourceRef} initialSourceKey={openSourceKey} initialQuery={query} /></Suspense>}</div>}
+        {(view === "Lecture" || view === "Split") && <div className="lecture-pane">{course.id && <Suspense fallback={<div>Loading course sources…</div>}><DocumentLibrary key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} notebookId={activeNotebookId} onNotebookChange={setActiveNotebookId} initialDocumentId={openDocumentId} courses={visibleCourses} onCourseChange={(id) => { const selected = courses.find((item) => item.id === id); if (selected) changeCourse(selected); }} initialSourceRef={openSourceRef} initialSourceKey={openSourceKey} initialQuery={query} /></Suspense>}</div>}
 
       </div>
     </main>
@@ -726,7 +728,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
         void prepareCoachTarget({ courseId: course.id, lessonId: node.lessonId ?? "", destination: "study", conceptId: node.id, reason: `Practice ${node.label}`, focus: node.label })
           .then((result) => { if (!result.prepared) setStatus(result.message || `No reviewed question is available for ${node.label} right now.`); });
       }} /></Suspense>}
-    {mode === "studio" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudioSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} initialFocus={coachFocus} initialArtifactId={initialArtifactId} initialDeckId={initialDeckId} close={() => { setMode("canvas"); setCoachFocus(""); setInitialArtifactId(undefined); setInitialDeckId(undefined); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setView("Lecture"); }} /></Suspense>}
+    {mode === "studio" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudioSurface courseId={course.id} lessonId={lessonId} notebookId={activeNotebookId} courseTitle={course.title} lessonTitle={lessonTitle} initialFocus={coachFocus} initialArtifactId={initialArtifactId} initialDeckId={initialDeckId} close={() => { setMode("canvas"); setCoachFocus(""); setInitialArtifactId(undefined); setInitialDeckId(undefined); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setView("Lecture"); }} /></Suspense>}
     {mode === "home" && course.id && <HomeSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} prompts={coach.prompts} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenSource={openSource} onRefresh={() => coach.refresh()} onOpenLibrary={() => { setMode("canvas"); setView("Lecture"); }} onGoToday={() => setMode("today")} close={() => setMode("canvas")} />}
     {mode === "today" && course.id && <TodaySurface prompts={coach.prompts} courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenSource={openSource} onStartQuestion={() => setMode("study")} close={() => setMode("canvas")} />}
     {todayNotice && <div className="today-notice" data-testid="today-status" role="status">{todayNotice}<button type="button" aria-label="Dismiss status" onClick={() => setTodayNotice("")}><X size={14} /></button></div>}
@@ -738,8 +740,8 @@ export default function App() {
   return <CopilotKitProvider runtimeUrl="/api/copilotkit" agentId="studyai" enableInspector={false}><Suspense fallback={null}><VegaChartToolRenderer /></Suspense><MathEvaluationTool onResult={setMathResult} /><MathResultCard result={mathResult} /><CopilotChatConfigurationProvider><Workspace /></CopilotChatConfigurationProvider></CopilotKitProvider>;
 }
 
-function AgentContext({ course, canvas, view, model, lessonId, lessonTitle }: { lessonId: string; lessonTitle: string; course: Course; canvas: { objectCount: number; objectTypes: Record<string, number> }; view: View; model: string }) {
-  useAgentContext({ description: "StudyAI current workspace and structured canvas metadata", value: { courseId: course.id, lessonId, course: course.title, courseCode: course.code, lesson: lessonTitle, view, canvas } });
+function AgentContext({ course, canvas, view, model, lessonId, lessonTitle, notebookId }: { lessonId: string; lessonTitle: string; notebookId?: string; course: Course; canvas: { objectCount: number; objectTypes: Record<string, number> }; view: View; model: string }) {
+  useAgentContext({ description: "StudyAI current workspace and structured canvas metadata", value: { courseId: course.id, lessonId, notebookId, course: course.title, courseCode: course.code, lesson: lessonTitle, view, canvas } });
 
   useAgentContext({ description: "StudyAI selected model", value: { model } });
   return null;

@@ -202,7 +202,7 @@ export function HomeSurface({ courseId, lessonId, courseTitle, lessonTitle, prom
   const importFiles = async (files: File[]) => {
     if (!files.length || !courseId) return;
     const created: HomeJob[] = files.map((file) => {
-      const message = !/\.(pdf|docx|pptx|txt)$/i.test(file.name) ? "Supported formats: PDF, DOCX, PPTX, TXT."
+      const message = !/\.(pdf|docx|pptx|txt|md|markdown)$/i.test(file.name) ? "Supported formats: PDF, DOCX, PPTX, TXT, Markdown."
         : file.size > 20 * 1024 * 1024 ? "File exceeds 20 MB." : "";
       return { id: crypto.randomUUID(), name: file.name, status: message ? "error" as const : "uploading" as const, progress: 0, message };
     });
@@ -267,9 +267,9 @@ export function HomeSurface({ courseId, lessonId, courseTitle, lessonTitle, prom
       <p className="daily-resume">{lessonTitle ? `Starting ${lessonTitle}.` : "Add a lesson to begin."} Everything you need is already connected.</p>
 
       <div className={"home-dropzone" + (dragging ? " home-dropzone-active" : "")} onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); void importFiles(Array.from(event.dataTransfer.files)); }}>
-        <input ref={inputRef} data-testid="home-file-input" className="home-file-input" type="file" accept=".pdf,.docx,.pptx,.txt" multiple onChange={(event) => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+        <input ref={inputRef} data-testid="home-file-input" className="home-file-input" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown" multiple onChange={(event) => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
         <CloudUpload size={22} aria-hidden="true" />
-        <div><strong>Drop your course files here</strong><span>PDF, DOCX, PPTX or TXT · up to 20 files</span></div>
+        <div><strong>Drop your course files here</strong><span>PDF, DOCX, PPTX, TXT or Markdown · up to 20 files</span></div>
         <button type="button" className="daily-primary" onClick={() => inputRef.current?.click()}>Choose files</button>
       </div>
 
