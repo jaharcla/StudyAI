@@ -12,7 +12,7 @@ export const MAX_BATCH_FILES = 20;
 export const MAX_BATCH_BYTES = 50 * 1024 * 1024;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-const OWNED_DOCUMENT_FILE = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(pdf|docx|pptx|txt)$/i;
+const OWNED_DOCUMENT_FILE = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(pdf|docx|pptx|txt|md|markdown)$/i;
 const UPLOAD_SESSION = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const STALE_UPLOAD_MS = 24 * 60 * 60 * 1000;
 
@@ -297,6 +297,8 @@ export function mimeType(filename: string): string {
     case ".docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     case ".pptx": return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     case ".txt": return "text/plain";
+    case ".md":
+    case ".markdown": return "text/markdown";
     default: throw new Error("Unsupported file format.");
   }
 }

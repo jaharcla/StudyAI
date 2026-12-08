@@ -9,14 +9,14 @@ const MAX_ZIP_ENTRIES = 2000;
 export async function extractDocument(name: string, input: Uint8Array): Promise<ExtractedDocument> {
   if (input.byteLength > MAX_FILE_BYTES) throw new Error("File exceeds the 20 MB limit.");
   const ext = extension(name);
-  if (ext === ".txt") {
+  if (ext === ".txt" || ext === ".md" || ext === ".markdown") {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(input).replace(/^\uFEFF/, "");
     return { units: [{ type: "text", number: 1, text: normalize(text) }] };
   }
   if (ext === ".pdf") return extractPdf(input);
   if (ext === ".docx") return extractDocx(input);
   if (ext === ".pptx") return extractPptx(input);
-  throw new Error("Supported formats are PDF, DOCX, PPTX, and TXT.");
+  throw new Error("Supported formats are PDF, DOCX, PPTX, TXT, and Markdown.");
 }
 
 async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {

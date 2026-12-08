@@ -11,7 +11,7 @@ import "../today/daily-surfaces.css";
 
 type Phase = "idle" | "creating" | "uploading" | "indexing" | "ready" | "error";
 type IntakeContext = { courseId: string; lessonId: string; courseTitle: string; lessonTitle: string };
-const SUPPORTED = /\.(pdf|docx|pptx|txt)$/i;
+const SUPPORTED = /\.(pdf|docx|pptx|txt|md|markdown)$/i;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 export function OneDropSurface({ onReady }: { onReady: (context: IntakeContext) => void }) {
@@ -42,7 +42,7 @@ export function OneDropSurface({ onReady }: { onReady: (context: IntakeContext) 
     if (bad) {
       setFiles([]);
       update("error", !SUPPORTED.test(bad.name)
-        ? `Unsupported format: ${bad.name}. Supported formats: PDF, DOCX, PPTX, TXT.`
+        ? `Unsupported format: ${bad.name}. Supported formats: PDF, DOCX, PPTX, TXT, Markdown.`
         : `${bad.name} exceeds 20 MB.`);
       return;
     }
@@ -100,10 +100,10 @@ export function OneDropSurface({ onReady }: { onReady: (context: IntakeContext) 
         onDragOver={(event) => event.preventDefault()}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
         onDrop={(event) => { event.preventDefault(); setDragging(false); void intake(Array.from(event.dataTransfer.files)); }}>
-        <input ref={inputRef} data-testid="one-drop-input" className="home-file-input" type="file" accept=".pdf,.docx,.pptx,.txt" multiple
+        <input ref={inputRef} data-testid="one-drop-input" className="home-file-input" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown" multiple
           onChange={(event) => { void intake(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
         <CloudUpload size={22} aria-hidden="true" />
-        <div><strong>Drop your course files here</strong><span>PDF, DOCX, PPTX or TXT · up to 20 MB per file</span></div>
+        <div><strong>Drop your course files here</strong><span>PDF, DOCX, PPTX, TXT or Markdown · up to 20 MB per file</span></div>
         <button type="button" className="daily-primary" onClick={() => inputRef.current?.click()}>Choose files</button>
       </div>
 

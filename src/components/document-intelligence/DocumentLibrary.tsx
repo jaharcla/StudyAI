@@ -65,8 +65,8 @@ export function DocumentLibrary({ courseId, lessonId, courses = [], onCourseChan
     let bytes = 0;
     for (const file of files.slice(0, 20)) {
       bytes += file.size;
-      const validType = /\.(pdf|docx|pptx|txt)$/i.test(file.name);
-      const message = !validType ? "Supported formats: PDF, DOCX, PPTX, TXT." : file.size > 20 * 1024 * 1024 ? `${file.name} exceeds 20 MB.` : bytes > 50 * 1024 * 1024 ? "Batch exceeds 50 MB. Delete documents or split the batch." : "";
+      const validType = /\.(pdf|docx|pptx|txt|md|markdown)$/i.test(file.name);
+      const message = !validType ? "Supported formats: PDF, DOCX, PPTX, TXT, Markdown." : file.size > 20 * 1024 * 1024 ? `${file.name} exceeds 20 MB.` : bytes > 50 * 1024 * 1024 ? "Batch exceeds 50 MB. Delete documents or split the batch." : "";
       if (message) rejected.push({ id: crypto.randomUUID(), file, status: "error", progress: 0, message });
       else accepted.push(file);
     }
@@ -110,9 +110,9 @@ export function DocumentLibrary({ courseId, lessonId, courses = [], onCourseChan
       </header>
 
       <div className={"di-dropzone" + (dragging ? " di-dropzone-active" : "")} onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={handleDrop}>
-        <input ref={inputRef} className="di-file-input" type="file" accept=".pdf,.docx,.pptx,.txt" multiple onChange={(event) => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+        <input ref={inputRef} className="di-file-input" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown" multiple onChange={(event) => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
         <div className="di-upload-mark"><CloudUpload size={23} /></div>
-        <div><strong>Drop course materials here</strong><span>PDF, DOCX, PPTX, TXT · up to 20 files · 20 MB per file</span></div>
+        <div><strong>Drop course materials here</strong><span>PDF, DOCX, PPTX, TXT, Markdown · up to 20 files · 20 MB per file</span></div>
         <button type="button" className="di-primary-button" onClick={() => inputRef.current?.click()}>Choose files</button>
       </div>
 
