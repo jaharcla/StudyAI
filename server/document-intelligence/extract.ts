@@ -1,6 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 import { posix as pathPosix } from "node:path";
 import type { ExtractedDocument, ExtractedUnit } from "./types.js";
+import { extractPptxAssets } from "./pptx-assets.js";
+import { extractPdfAssets } from "./pdf-assets.js";
+import { extractDocxAssets } from "./docx-assets.js";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 80 * 1024 * 1024;
@@ -9,14 +12,14 @@ const MAX_ZIP_ENTRIES = 2000;
 export async function extractDocument(name: string, input: Uint8Array): Promise<ExtractedDocument> {
   if (input.byteLength > MAX_FILE_BYTES) throw new Error("File exceeds the 20 MB limit.");
   const ext = extension(name);
-  if (ext === ".txt") {
+  if (ext === ".txt" || ext === ".md" || ext === ".markdown") {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(input).replace(/^\uFEFF/, "");
     return { units: [{ type: "text", number: 1, text: normalize(text) }] };
   }
   if (ext === ".pdf") return extractPdf(input);
   if (ext === ".docx") return extractDocx(input);
   if (ext === ".pptx") return extractPptx(input);
-  throw new Error("Supported formats are PDF, DOCX, PPTX, and TXT.");
+  throw new Error("Supported formats are PDF, DOCX, PPTX, TXT, and Markdown.");
 }
 
 async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
@@ -34,9 +37,10 @@ async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
       if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw new Error("Extracted PDF text exceeds the 80 MB limit.");
       if (text) units.push({ type: "page", number: pageNumber, text });
     }
-    if (!units.length) throw new Error("No extractable text was found in the PDF; it may be a scanned or image-only document, which cannot be indexed.");
+    const assets = await extractPdfAssets(bytes);
+    if (!units.length && !assets.length) throw new Error("No extractable text or supported images were found in the PDF; it may be scanned or image-only.");
     const metadata = await pdf.getMetadata();
-    return { title: (metadata.info as { Title?: string } | undefined)?.Title || undefined, units };
+    return { title: (metadata.info as { Title?: string } | undefined)?.Title || undefined, units, assets };
   } finally {
     await pdf.destroy();
   }
@@ -52,8 +56,10 @@ async function extractDocx(bytes: Uint8Array): Promise<ExtractedDocument> {
   const titleXml = zip.get("docProps/core.xml");
   const title = titleXml ? xmlElement(titleXml, "dc:title") : undefined;
   const text = normalize(paragraphs.join("\n"));
-  if (!text) throw new Error("No extractable text was found in the DOCX.");
-  return { title, units: [{ type: "text", number: 1, text }] };
+  const assets = await extractDocxAssets(bytes);
+  if (!text && !assets.length) throw new Error("No extractable text or supported images were found in the DOCX.");
+  const units = text ? [{ type: "text" as const, number: 1, text }] : [];
+  return { title, units, assets };
 }
 
 async function extractPptx(bytes: Uint8Array): Promise<ExtractedDocument> {
@@ -61,9 +67,10 @@ async function extractPptx(bytes: Uint8Array): Promise<ExtractedDocument> {
   const slideNames = orderedSlides(zip);
   if (!slideNames.length) throw new Error("PPTX package contains no slides.");
   const units = slideNames.map((name, index) => ({ type: "slide" as const, number: index + 1, text: normalize([...zip.get(name)!.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g)].map((match) => decodeXml(match[1])).join(" ")) })).filter((unit) => unit.text);
-  if (!units.length) throw new Error("No extractable text was found in the PPTX.");
+  const assets = extractPptxAssets(bytes, slideNames);
+  if (!units.length && !assets.length) throw new Error("No extractable text or supported visual assets were found in the PPTX.");
   const core = zip.get("docProps/core.xml");
-  return { title: core ? xmlElement(core, "dc:title") : undefined, units };
+  return { title: core ? xmlElement(core, "dc:title") : undefined, units, assets };
 }
 
 function orderedSlides(zip: Map<string, string>): string[] {

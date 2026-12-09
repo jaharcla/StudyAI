@@ -18,11 +18,12 @@ export function lessonPreferenceKey(courseId: string): string {
  * id is still loading the scope is incomplete: switching to it must not start a
  * new thread, or an in-flight answer loses its conversation.
  */
-export function tutorThreadScope(courseId: string, lessonId: string): string {
-  return courseId && lessonId ? `${courseId}:${lessonId}` : "";
+export function tutorThreadScope(courseId: string, lessonId: string, notebookId?: string): string {
+  if (!courseId || !lessonId) return "";
+  return notebookId ? `${courseId}:${lessonId}:notebook:${notebookId}` : `${courseId}:${lessonId}`;
 }
 
-export function shouldStartNewTutorThread(lastCompleteScope: string, courseId: string, lessonId: string): boolean {
-  const next = tutorThreadScope(courseId, lessonId);
+export function shouldStartNewTutorThread(lastCompleteScope: string, courseId: string, lessonId: string, notebookId?: string): boolean {
+  const next = tutorThreadScope(courseId, lessonId, notebookId);
   return Boolean(next) && Boolean(lastCompleteScope) && lastCompleteScope !== next;
 }

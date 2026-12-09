@@ -13,6 +13,9 @@ export type PresentonGenerateRequest = {
   include_title_slide: boolean;
 };
 
+export type DeckVisualImage = { slideNumber: number; mimeType: string; bytes: Buffer; altText: string; attributionText?: string };
+export type LocalDeckGenerateRequest = PresentonGenerateRequest & { visualAssets?: DeckVisualImage[] };
+
 export type ImageIntent = {
   kind: "diagram" | "photo" | "illustration";
   altText: string;

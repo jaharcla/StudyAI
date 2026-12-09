@@ -146,6 +146,36 @@ export async function embedRecognitionImage(pngBase64: string): Promise<Float32A
   });
 }
 
+/** Normalized text embedding in the same CLIP space as image embeddings. */
+export async function embedRetrievalText(text: string): Promise<Float32Array> {
+  const runtime = await loadClipRuntime();
+  const normalized = text.trim().replace(/\s+/g, " ");
+  if (!normalized) throw new Error("Cannot embed empty retrieval text.");
+  // CLIP text context is short. Embed overlapping windows and mean-pool them so
+  // later sentences in course chunks contribute instead of silently truncating.
+  const windows: string[] = [];
+  const width = 220;
+  const overlap = 44;
+  for (let offset = 0; offset < normalized.length && windows.length < 12; offset += width - overlap) {
+    windows.push(normalized.slice(offset, offset + width));
+  }
+  return serialize(async () => {
+    const inputs = await runtime.tokenizer(windows, { padding: true, truncation: true });
+    const rows = toRows((await runtime.model(inputs)).text_embeds);
+    const mean = new Float32Array(rows[0].length);
+    for (const row of rows) for (let index = 0; index < mean.length; index++) mean[index] += row[index];
+    let norm = 0;
+    for (let index = 0; index < mean.length; index++) {
+      mean[index] /= rows.length;
+      norm += mean[index] * mean[index];
+    }
+    norm = Math.sqrt(norm);
+    if (!Number.isFinite(norm) || norm === 0) throw new Error("CLIP returned an empty retrieval embedding.");
+    for (let index = 0; index < mean.length; index++) mean[index] /= norm;
+    return mean;
+  });
+}
+
 function kindFor(label: string): CanvasRecognitionCandidate["kind"] {
   if (/^(arrow|line|circle|square|rectangle|triangle|star|cross|dot|box)$/.test(label)) return "shape";
   if (/(graph|axes|table|chart|molecule|atom|bond|spring|pulley|incline|circuit|battery|resistor|wave|angle|diagram)/.test(label)) return "diagram-element";

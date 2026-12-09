@@ -39,6 +39,8 @@ export type StudioSource = {
   location: string;
   excerpt: string;
   sourcePage: number | null;
+  modality?: "text" | "visual";
+  assetId?: string;
 };
 
 export type CanvasKnowledge = {

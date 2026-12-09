@@ -77,7 +77,8 @@ type MadeItem = {
 };
 
 type Props = {
-  courseId: string; lessonId: string; courseTitle: string; lessonTitle: string;
+  courseId: string;
+  notebookId?: string; lessonId: string; courseTitle: string; lessonTitle: string;
   onOpenSource: (sourceRef: string) => void; close: () => void;
   /** Optional material focus prepared by the Coach from a cited source. */
   initialFocus?: string;
@@ -110,7 +111,7 @@ function deckFileName(title: string): string {
   return `${slug || "study-deck"}.pptx`;
 }
 
-export default function StudioSurface({ courseId, lessonId, courseTitle, lessonTitle, onOpenSource, close, initialFocus = "", initialArtifactId, initialDeckId }: Props) {
+export default function StudioSurface({ courseId, notebookId, lessonId, courseTitle, lessonTitle, onOpenSource, close, initialFocus = "", initialArtifactId, initialDeckId }: Props) {
   const [kind, setKind] = useState<StudioKind>("mind-map");
   const [focus, setFocus] = useState(initialFocus);
   const [practiceType, setPracticeType] = useState<PracticeType>("both");
@@ -134,6 +135,8 @@ export default function StudioSurface({ courseId, lessonId, courseTitle, lessonT
 
   // Slide deck creation and review, folded into the same surface.
   const [deckFocus, setDeckFocus] = useState("");
+  const [includeStockImages, setIncludeStockImages] = useState(false);
+  const [generatedImagePrompt, setGeneratedImagePrompt] = useState("");
   const [deckBusy, setDeckBusy] = useState<"generating" | "opening" | "saving" | "deleting" | undefined>();
   const [deckNotice, setDeckNotice] = useState<Note | undefined>();
   const [selectedDeck, setSelectedDeck] = useState<SlideDeckArtifact | undefined>();
@@ -242,11 +245,12 @@ export default function StudioSurface({ courseId, lessonId, courseTitle, lessonT
     if (deckBusy) return;
     setDeckBusy("generating");
     setDeckNotice({ tone: "info", text: "Building your deck from this lesson…" });
-    void generateSlideDeck({ courseId, lessonId, focus: deckFocus.trim() || lessonTitle || "Key concepts and mechanisms" })
+    void generateSlideDeck({ courseId, lessonId, notebookId, focus: deckFocus.trim() || lessonTitle || "Key concepts and mechanisms", includeStockImages, generatedImagePrompt: generatedImagePrompt.trim() || undefined })
       .then((item) => {
         const degraded = !item.filePath;
         const reason = degraded && "notice" in item && typeof item.notice === "string" ? item.notice : SAVE_FAILED;
-        setDeckNotice({ tone: degraded ? "info" : "success", text: degraded ? reason : "Deck ready. Open it below to review slides and speaker notes." });
+        const assetNotice = "notice" in item && typeof item.notice === "string" ? item.notice : undefined;
+        setDeckNotice({ tone: degraded || assetNotice ? "info" : "success", text: degraded ? reason : assetNotice || "Deck ready. Open it below to review slides and speaker notes." });
         setSelectedDeck(item); setDeckRename(item.title); setConfirmDelete(false);
         return refreshMade();
       })
@@ -352,6 +356,10 @@ export default function StudioSurface({ courseId, lessonId, courseTitle, lessonT
           </label>
           <label className="studio-field">Deck focus
             <input data-testid="deck-focus" value={deckFocus} onChange={(event) => setDeckFocus(event.target.value)} placeholder="Key concepts and mechanisms" maxLength={500} />
+          </label>
+          <label className="studio-field"><input type="checkbox" checked={includeStockImages} onChange={(event) => setIncludeStockImages(event.target.checked)} /> Add licensed Wikimedia visuals (illustrative)</label>
+          <label className="studio-field">AI image prompt (optional; sent to your configured image provider)
+            <textarea value={generatedImagePrompt} onChange={(event) => setGeneratedImagePrompt(event.target.value)} placeholder="Describe a visual to generate" maxLength={2000} rows={3} />
           </label>
           {kind === "practice" && (
             <label className="studio-field">Count

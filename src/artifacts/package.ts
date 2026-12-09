@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { claimProvenanceSchema, componentOwner } from "./contracts";
+import { ArtifactVisualAssetSchemaNormalized } from "./visual-assets";
 import type { RetrievedEvidence } from "./context";
 
 const finite = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -7,6 +8,7 @@ const componentBase = {
   id: z.string().min(1).max(200),
   sourceRefs: z.array(z.string().min(1).max(400)).max(8).default([]),
   claims: z.array(claimProvenanceSchema).max(20).optional(),
+  visualAssets: z.array(ArtifactVisualAssetSchemaNormalized).max(8).optional(),
 };
 
 /**
@@ -74,6 +76,7 @@ export const artifactComponentSchema = z.discriminatedUnion("kind", [
       role: z.enum(["title", "overview", "mechanism", "example", "check", "summary"]),
       title: z.string().min(1).max(120),
       claims: z.array(claimProvenanceSchema).max(6).default([]),
+      visualAssets: z.array(ArtifactVisualAssetSchemaNormalized).max(4).optional(),
       visual: z.object({
         kind: z.enum(["none", "diagram", "photo", "illustration"]),
         query: z.string().max(200).optional(),
@@ -158,6 +161,15 @@ export function parseArtifactPackage(
   for (const claim of claims) {
     if (!retrievedRefs.includes(claim.sourceRef)) {
       throw new Error(`Claim sourceRef "${claim.sourceRef}" was not retrieved this turn.`);
+    }
+  }
+  for (const component of pkg.components) {
+    for (const asset of component.visualAssets ?? []) {
+      if (asset.role !== "evidence") continue;
+      const sourceRef = asset.courseGrounding?.sourceRef;
+      if (asset.source !== "course" || !sourceRef || !retrievedRefs.includes(sourceRef)) {
+        throw new Error(`Evidence visual asset "${asset.assetId}" must cite a course sourceRef retrieved this turn.`);
+      }
     }
   }
   if (retrievedChunks) {

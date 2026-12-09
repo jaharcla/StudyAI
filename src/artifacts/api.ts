@@ -1,3 +1,4 @@
+import type { ArtifactVisualAsset } from "./visual-assets.js";
 export type SlideDeckArtifact = {
   id: string;
   courseId: string;
@@ -14,8 +15,9 @@ export type SlideDeckArtifact = {
     slides: Array<{
       role: string;
       title: string;
-      claims: Array<{ claim: string; sourceRef: string; excerpt: string; relationship: string }>;
+      claims: Array<{ claim: string; sourceRef: string; excerpt: string; relationship: string; evidenceReview?: { outcome: "matched-excerpt" | "needs-review" | "verified"; reason: string } }>;
       visual?: { kind: string; altText: string };
+      visualAssets?: ArtifactVisualAsset[];
       notes?: string;
     }>;
   };
@@ -36,7 +38,7 @@ export function listSlideDecks(courseId: string): Promise<SlideDeckArtifact[]> {
   return requestJson<SlideDeckArtifact[]>(`/api/slide-decks?course=${encodeURIComponent(courseId)}`);
 }
 
-export function generateSlideDeck(input: { courseId: string; lessonId: string; focus: string; templateId?: string }): Promise<SlideDeckArtifact> {
+export function generateSlideDeck(input: { courseId: string; lessonId: string; focus: string; templateId?: string; notebookId?: string; includeStockImages?: boolean; generatedImagePrompt?: string }): Promise<SlideDeckArtifact> {
   return requestJson<SlideDeckArtifact>("/api/slide-decks/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },

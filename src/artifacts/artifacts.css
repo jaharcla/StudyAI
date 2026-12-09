@@ -111,3 +111,8 @@
 .deck-viewer-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--art-border, #ded7c9); }
 .deck-viewer-dots span.active { background: var(--art-accent, #8d583e); }
 @media (prefers-reduced-motion: reduce) { .deck-viewer * { transition: none !important; animation: none !important; } }
+.deck-viewer-assets { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 18px; }
+.deck-viewer-asset { display: grid; justify-items: center; gap: 6px; min-width: 90px; padding: 12px; border: 1px solid var(--art-border, #ded7c9); border-radius: 10px; background: var(--art-bg, #fffdf8); }
+.deck-viewer-asset > span { color: var(--art-muted, #5f564a); font-size: 10px; font-weight: 600; }
+.deck-viewer-asset small { max-width: 180px; text-align: center; color: var(--art-muted, #5f564a); font-size: 11px; }
+.deck-viewer-asset-fallback { display: grid; place-items: center; width: 38px; height: 38px; }

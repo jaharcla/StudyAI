@@ -16,6 +16,9 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, course_id TEXT NOT NULL, concept TEXT NOT NULL, prompt TEXT NOT NULL, answer TEXT NOT NULL, correct INTEGER NOT NULL, confidence INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
   CREATE TABLE IF NOT EXISTS drawings (id TEXT PRIMARY KEY, course_id TEXT NOT NULL, snapshot TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
   CREATE TABLE IF NOT EXISTS canvases (id TEXT PRIMARY KEY, course_id TEXT NOT NULL, lesson_id TEXT NOT NULL, name TEXT NOT NULL, document TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')));
+  CREATE TABLE IF NOT EXISTS notebooks (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES courses(id), title TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  CREATE TABLE IF NOT EXISTS notebook_documents (notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE, document_id TEXT NOT NULL, course_id TEXT NOT NULL, PRIMARY KEY(notebook_id, document_id));
+  CREATE INDEX IF NOT EXISTS notebook_documents_course_idx ON notebook_documents(course_id, notebook_id);
 `);
 const noteColumns = db.pragma("table_info(notes)") as Array<{ name: string }>;
 if (!noteColumns.some((column) => column.name === "lesson_id")) db.exec("ALTER TABLE notes ADD COLUMN lesson_id TEXT");
@@ -39,3 +42,4 @@ function legacyLessonTitle(id: string): string {
 
 migrateCanvasLessons(db);
 db.exec("CREATE INDEX IF NOT EXISTS canvases_scope_idx ON canvases(course_id,lesson_id,updated_at)");
+db.exec("CREATE INDEX IF NOT EXISTS notebooks_course_idx ON notebooks(course_id,created_at)");

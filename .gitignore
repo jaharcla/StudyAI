@@ -43,3 +43,6 @@ docs/OUTREACH.md
 .claude/skills/
 .opencode/
 .serena/
+
+# Root-only Tailscale state for each Codespace; contains device credentials.
+.codespace/

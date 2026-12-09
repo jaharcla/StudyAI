@@ -6,37 +6,50 @@ import type Database from "better-sqlite3";
 import { chunkUnits } from "./chunk.js";
 import { extractDocument } from "./extract.js";
 import { initializeDocumentIntelligenceSchema } from "./schema.js";
+import { createSqliteLexicalProvider } from "../retrieval/sqlite-provider.js";
+import { createClipSemanticProvider } from "../retrieval/clip-semantic-provider.js";
+import { enqueueCourseEmbeddingReindex } from "../retrieval/indexer.js";
+import { retrieve as runRetrieval } from "../retrieval/orchestrator.js";
+import type { RetrievalCandidate } from "../retrieval/types.js";
 import type { ImportFile, SourceReference } from "./types.js";
 
 export const MAX_BATCH_FILES = 20;
 export const MAX_BATCH_BYTES = 50 * 1024 * 1024;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-const OWNED_DOCUMENT_FILE = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(pdf|docx|pptx|txt)$/i;
+const OWNED_DOCUMENT_FILE = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.(pdf|docx|pptx|txt|md|markdown)$/i;
 const UPLOAD_SESSION = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const STALE_UPLOAD_MS = 24 * 60 * 60 * 1000;
 
 export type IndexedDocument = { id: string; courseId: string; lessonId: string | null; title: string; filename: string; mimeType: string; importedAt: string; unitCount: number; chunkCount: number };
-export type DocumentSearchResult = { documentId: string; title: string; filename: string; unitType: string; unitNumber: number; chunkIndex: number; sourceRef: string; excerpt: string; score: number };
+export type DocumentSearchResult = { documentId: string; title: string; filename: string; unitType: string; unitNumber: number; chunkIndex: number; sourceRef: string; excerpt: string; score: number; modality?: "text" | "visual"; assetId?: string; mimeType?: string; assetStatus?: string };
 export type ImportFileResult =
   | { status: "imported"; fileName: string; document: { id: string; title: string; unitCount: number; chunkCount: number } }
   | { status: "duplicate"; fileName: string; document: { id: string; title: string } }
   | { status: "error"; fileName: string; error: string };
 export type RetrievalResult =
-  | { status: "evidence"; message: "Candidate excerpts found; verify each excerpt before using it as an answer."; courseId: string; results: DocumentSearchResult[] }
-  | { status: "no_evidence"; message: "No matching excerpts were found in this course."; courseId: string; results: [] };
+  | { status: "evidence"; message: string; courseId: string; results: DocumentSearchResult[]; sufficiency: "sufficient" | "insufficient" | "unknown"; sufficiencyReason: string | null }
+  | { status: "no_evidence"; message: string; courseId: string; results: []; sufficiency: "unknown"; sufficiencyReason: string };
 
 export function makeSourceReference(ref: SourceReference): string {
-  return `studyai://document/${encodeURIComponent(ref.documentId)}/${ref.unitType}/${ref.unitNumber}?chunk=${ref.chunkIndex}`;
+  const base = `studyai://document/${encodeURIComponent(ref.documentId)}/${ref.unitType}/${ref.unitNumber}?`;
+  return ref.assetId ? base + `asset=${encodeURIComponent(ref.assetId)}` : base + `chunk=${ref.chunkIndex}`;
 }
 
 export function parseSourceReference(value: string): SourceReference {
-  const match = value.match(/^studyai:\/\/document\/([^/]+)\/(page|slide|text)\/(\d+)\?chunk=(\d+)$/);
+  const match = value.match(/^studyai:\/\/document\/([^/]+)\/(page|slide|text)\/(\d+)\?(?:chunk=(\d+)|asset=([^&]+))$/);
   if (!match) throw new Error("Invalid document source reference.");
-  return { documentId: decodeURIComponent(match[1]), unitType: match[2] as SourceReference["unitType"], unitNumber: Number(match[3]), chunkIndex: Number(match[4]) };
+  const assetId = match[5] ? decodeURIComponent(match[5]) : undefined;
+  return {
+    documentId: decodeURIComponent(match[1]),
+    unitType: match[2] as SourceReference["unitType"],
+    unitNumber: Number(match[3]),
+    chunkIndex: match[4] ? Number(match[4]) : -1,
+    ...(assetId ? { assetId } : {}),
+  };
 }
 
-export async function importDocuments(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents"): Promise<Array<{ id: string; title: string; unitCount: number; chunkCount: number }>> {
+export async function importDocuments(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents", queueSemanticIndex = true): Promise<Array<{ id: string; title: string; unitCount: number; chunkCount: number }>> {
   if (!courseId || courseId.length > 120) throw new Error("A valid courseId is required.");
   if (!Array.isArray(files) || !files.length || files.length > MAX_BATCH_FILES) throw new Error(`Choose between 1 and ${MAX_BATCH_FILES} files.`);
   const totalBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
@@ -54,17 +67,26 @@ export async function importDocuments(db: Database.Database, courseId: string, f
     if (duplicate) throw Object.assign(new Error("Duplicate of " + duplicate.title + "."), { code: "DUPLICATE_DOCUMENT", existing: duplicate });
     const extracted = await extractDocument(filename, file.bytes);
     const chunks = chunkUnits(extracted.units);
-    if (!chunks.length) throw new Error(`${filename} contains no indexable text.`);
+    if (!chunks.length && !(extracted.assets?.length)) throw new Error(`${filename} contains no indexable text or supported visual assets.`);
     return { file, filename, extracted, chunks, contentHash, id: randomUUID() };
   }));
   const root = resolve(storageRoot);
   await mkdir(root, { recursive: true });
   const stored: string[] = [];
+  const documentPaths: string[] = [];
   try {
     for (const item of prepared) {
       const path = join(root, `${item.id}${extname(item.filename).toLowerCase()}`);
       await writeFile(path, item.file.bytes, { flag: "wx" });
       stored.push(path);
+      documentPaths.push(path);
+      const assetDir = join(root, "assets");
+      await mkdir(assetDir, { recursive: true });
+      for (const asset of item.extracted.assets ?? []) {
+        const assetPath = join(assetDir, `${item.id}-${asset.assetId.replace(/[^a-zA-Z0-9._-]/g, "_")}`);
+        await writeFile(assetPath, asset.bytes, { flag: "wx" });
+        stored.push(assetPath);
+      }
     }
   } catch (error) {
     await Promise.all(stored.map((path) => unlink(path).catch(() => undefined)));
@@ -72,7 +94,7 @@ export async function importDocuments(db: Database.Database, courseId: string, f
   }
   const insert = db.transaction(() => {
     for (const [index, item] of prepared.entries()) {
-      const path = stored[index];
+      const path = documentPaths[index];
       // The uploaded filename is the reliable label: embedded PDF/Office title
       // metadata is often stale template text shared by many course decks.
       const title = item.filename;
@@ -81,6 +103,12 @@ export async function importDocuments(db: Database.Database, courseId: string, f
       for (const unit of item.extracted.units) insertUnit.run(item.id, unit.type, unit.number, unit.title ?? null, unit.text);
       const insertChunk = db.prepare("INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,chunk_index,content) VALUES(?,?,?,?,?,?)");
       for (const chunk of item.chunks) insertChunk.run(item.id, courseId, chunk.unitType, chunk.unitNumber, chunk.chunkIndex, chunk.content);
+      const insertAsset = db.prepare("INSERT OR IGNORE INTO di_source_assets(id,course_id,document_id,unit_type,unit_number,asset_id,caption,ocr_text,storage_path,original_url,provenance,status,mime_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
+      for (const asset of item.extracted.assets ?? []) {
+        const assetPath = join(root, "assets", `${item.id}-${asset.assetId.replace(/[^a-zA-Z0-9._-]/g, "_")}`);
+        // write later? We'll write in file loop; store path
+        insertAsset.run(randomUUID(), courseId, item.id, asset.unitType, asset.unitNumber, asset.assetId, asset.caption, "", assetPath, "", "course", asset.status, asset.mimeType);
+      }
     }
   });
   try { insert(); } catch (error) {
@@ -88,6 +116,10 @@ export async function importDocuments(db: Database.Database, courseId: string, f
     const conflict = prepared.length === 1 ? db.prepare("SELECT id,title FROM di_documents WHERE course_id=? AND content_hash=?").get(courseId, prepared[0].contentHash) as { id: string; title: string } | undefined : undefined;
     if (conflict) throw Object.assign(new Error("Duplicate of " + conflict.title + "."), { code: "DUPLICATE_DOCUMENT", existing: conflict });
     throw error;
+  }
+  if (queueSemanticIndex && process.env.RETRIEVAL_CLIP_SEMANTIC === "1") {
+    try { enqueueCourseEmbeddingReindex(db, courseId); }
+    catch { /* Document import and lexical retrieval remain available if queueing fails. */ }
   }
   return prepared.map((item) => ({ id: item.id, title: item.filename, unitCount: item.extracted.units.length, chunkCount: item.chunks.length }));
 }
@@ -105,6 +137,13 @@ export function searchDocuments(db: Database.Database, courseId: string, query: 
 
 export function getDocumentLocation(db: Database.Database, sourceRef: string, courseId: string): { documentId: string; title: string; filename: string; unitType: string; unitNumber: number; chunkIndex: number; content: string } | undefined {
   const ref = parseSourceReference(sourceRef);
+  if (ref.assetId) {
+    return db.prepare(`SELECT d.id AS documentId,d.title,d.filename,a.unit_type AS unitType,a.unit_number AS unitNumber,
+      -1 AS chunkIndex,trim(coalesce(a.caption,'') || ' ' || coalesce(a.ocr_text,'')) AS content
+      FROM di_source_assets a JOIN di_documents d ON d.id=a.document_id
+      WHERE a.id=? AND a.document_id=? AND a.unit_type=? AND a.unit_number=? AND a.course_id=? AND a.provenance='course'`)
+      .get(ref.assetId, ref.documentId, ref.unitType, ref.unitNumber, courseId) as ReturnType<typeof getDocumentLocation>;
+  }
   return db.prepare(`SELECT d.id AS documentId,d.title,d.filename,u.unit_type AS unitType,u.unit_number AS unitNumber,
     c.chunk_index AS chunkIndex,c.content FROM di_chunks c JOIN di_documents d ON d.id=c.document_id
     JOIN di_units u ON u.document_id=c.document_id AND u.unit_type=c.unit_type AND u.unit_number=c.unit_number
@@ -120,7 +159,7 @@ export async function importDocumentsIndividually(db: Database.Database, courseI
   const results: ImportFileResult[] = [];
   for (const file of files) {
     try {
-      const [document] = await importDocuments(db, courseId, [file], storageRoot);
+      const [document] = await importDocuments(db, courseId, [file], storageRoot, false);
       results.push({ status: "imported", fileName: file.name, document });
     } catch (error) {
       const value = error as { code?: string; existing?: { id: string; title: string } };
@@ -158,7 +197,9 @@ export async function deleteDocument(db: Database.Database, courseId: string, do
   initializeDocumentIntelligenceSchema(db);
   const document = db.prepare("SELECT storage_path FROM di_documents WHERE id=? AND course_id=?").get(documentId, courseId) as { storage_path: string } | undefined;
   if (!document) return false;
+  const assets = db.prepare("SELECT storage_path FROM di_source_assets WHERE document_id=? AND course_id=?").all(documentId, courseId) as Array<{ storage_path: string }>;
   db.transaction(() => {
+    db.prepare("DELETE FROM notebook_documents WHERE document_id=? AND course_id=?").run(documentId, courseId);
     db.prepare("DELETE FROM di_documents WHERE id=? AND course_id=?").run(documentId, courseId);
     const hasTable = (name: string) => Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name));
     if (hasTable("documents") && db.prepare("SELECT id FROM documents WHERE id=? AND course_id=?").get(documentId, courseId)) {
@@ -170,6 +211,11 @@ export async function deleteDocument(db: Database.Database, courseId: string, do
       db.prepare("DELETE FROM documents WHERE id=? AND course_id=?").run(documentId, courseId);
     }
   })();
+  const assetRoot = await canonicalPath(join(dirname(document.storage_path), "assets"));
+  for (const asset of assets) {
+    const assetPath = await canonicalPath(asset.storage_path);
+    if (insideStorage(assetRoot, assetPath)) await unlink(assetPath).catch(() => undefined);
+  }
   await unlink(document.storage_path).catch(() => undefined);
   return true;
 }
@@ -241,20 +287,44 @@ export async function reconcileDocumentFiles(db: Database.Database, storageRoot 
     }
   }
 
+  const danglingIds = new Set(dangling.map((row) => row.id));
+  const activeDocumentIds = new Set(rows.filter((row) => !danglingIds.has(row.id)).map((row) => row.id));
+  const assetRows = db.prepare("SELECT id,document_id AS documentId,storage_path FROM di_source_assets").all() as Array<{ id: string; documentId: string; storage_path: string }>;
+  const staleAssetIds: string[] = [];
+  for (const asset of assetRows) {
+    const assetPath = await canonicalPath(asset.storage_path);
+    if (danglingIds.has(asset.documentId)) {
+      if (existsSync(assetPath) && insideStorage(rootKey, assetPath)) {
+        const trash = join(root, ".trash");
+        await mkdir(trash, { recursive: true });
+        const name = basename(assetPath);
+        const target = join(trash, existsSync(join(trash, name)) ? now + "-" + name : name);
+        try { await rename(assetPath, target); removedFiles++; } catch { /* retain for next reconciliation */ }
+      }
+    } else if (activeDocumentIds.has(asset.documentId) && insideStorage(rootKey, assetPath) && !existsSync(assetPath)) {
+      staleAssetIds.push(asset.id);
+    }
+  }
+
   const moved = rows.flatMap((row) => {
     const path = files.get(row.id.toLowerCase());
     return path && !existsSync(row.storage_path) ? [{ id: row.id, path }] : [];
   });
 
   let removedRows = 0;
-  if (dangling.length || moved.length) db.transaction(() => {
+  if (dangling.length || moved.length || staleAssetIds.length) db.transaction(() => {
     for (const row of dangling) {
+      db.prepare("DELETE FROM notebook_documents WHERE document_id=?").run(row.id);
       db.prepare("DELETE FROM di_chunks WHERE document_id=?").run(row.id);
       db.prepare("DELETE FROM di_units WHERE document_id=?").run(row.id);
       db.prepare("DELETE FROM di_documents WHERE id=?").run(row.id);
       removedRows++;
     }
     for (const { id, path } of moved) db.prepare("UPDATE di_documents SET storage_path=? WHERE id=?").run(path, id);
+    for (const id of staleAssetIds) {
+      db.prepare("DELETE FROM di_source_assets WHERE id=?").run(id);
+      removedRows++;
+    }
   })();
 
   let removedUploads = 0;
@@ -276,6 +346,19 @@ export async function reconcileDocumentFiles(db: Database.Database, storageRoot 
   return { removedFiles, removedRows, removedUploads };
 }
 
+export async function getSourceAssetFile(db: Database.Database, courseId: string, assetId: string): Promise<{ filename: string; mimeType: string; bytes: Buffer } | undefined> {
+  initializeDocumentIntelligenceSchema(db);
+  const row = db.prepare(`SELECT a.storage_path,d.storage_path AS documentPath,a.mime_type AS mimeType,a.asset_id AS assetId
+    FROM di_source_assets a JOIN di_documents d ON d.id=a.document_id AND d.course_id=a.course_id
+    WHERE a.id=? AND a.course_id=? AND a.provenance='course'`).get(assetId, courseId) as
+    { storage_path: string; documentPath: string; mimeType: string; assetId: string } | undefined;
+  if (!row) return undefined;
+  const assetRoot = await canonicalPath(join(dirname(row.documentPath), "assets"));
+  const assetPath = await canonicalPath(row.storage_path);
+  if (!insideStorage(assetRoot, assetPath)) return undefined;
+  return { filename: basename(row.assetId), mimeType: row.mimeType || "application/octet-stream", bytes: await readFile(assetPath) };
+}
+
 export async function getDocumentFile(db: Database.Database, courseId: string, documentId: string): Promise<{ filename: string; mimeType: string; bytes: Buffer } | undefined> {
   initializeDocumentIntelligenceSchema(db);
   const document = db.prepare("SELECT filename,mime_type AS mimeType,storage_path FROM di_documents WHERE id=? AND course_id=?").get(documentId, courseId) as { filename: string; mimeType: string; storage_path: string } | undefined;
@@ -283,12 +366,118 @@ export async function getDocumentFile(db: Database.Database, courseId: string, d
   return { filename: document.filename, mimeType: document.mimeType, bytes: await readFile(document.storage_path) };
 }
 
-export function retrieveCourseDocuments(db: Database.Database, courseId: string, query: string, limit = 8): RetrievalResult {
-  if (!courseId?.trim() || !query?.trim()) return { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId: courseId ?? "", results: [] };
-  const results = searchDocuments(db, courseId, query, limit);
-  return results.length
-    ? { status: "evidence", message: "Candidate excerpts found; verify each excerpt before using it as an answer.", courseId, results }
-    : { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId, results: [] };
+export type NotebookListItem = { id: string; courseId: string; title: string; createdAt: string; documentCount: number; documentIds: string[] };
+
+export function listNotebooks(db: Database.Database, courseId: string): NotebookListItem[] {
+  const rows = db.prepare("SELECT n.id,n.course_id AS courseId,n.title,n.created_at AS createdAt, " +
+      "count(nd.document_id) AS documentCount FROM notebooks n LEFT JOIN notebook_documents nd " +
+      "ON nd.notebook_id=n.id AND nd.course_id=n.course_id WHERE n.course_id=? GROUP BY n.id ORDER BY n.created_at,n.id")
+    .all(courseId) as Omit<NotebookListItem, "documentIds">[];
+  const documents = db.prepare("SELECT document_id FROM notebook_documents WHERE notebook_id=? AND course_id=? ORDER BY document_id");
+  return rows.map((row) => ({
+    ...row,
+    documentIds: (documents.all(row.id, courseId) as Array<{ document_id: string }>).map((document) => document.document_id),
+  }));
+}
+
+export function createNotebook(db: Database.Database, courseId: string, title: string): NotebookListItem {
+  const cleanTitle = title.trim();
+  if (!cleanTitle || cleanTitle.length > 120) throw new Error("Notebook title must be 1–120 characters.");
+  if (!db.prepare("SELECT id FROM courses WHERE id=?").get(courseId)) throw new Error("Course not found.");
+  const id = randomUUID();
+  db.prepare("INSERT INTO notebooks(id,course_id,title) VALUES(?,?,?)").run(id, courseId, cleanTitle);
+  const created = db.prepare("SELECT created_at AS createdAt FROM notebooks WHERE id=?").get(id) as { createdAt: string };
+  return { id, courseId, title: cleanTitle, createdAt: created.createdAt, documentCount: 0, documentIds: [] };
+}
+
+export function setNotebookDocuments(db: Database.Database, courseId: string, notebookId: string, documentIds: string[]): void {
+  const notebook = db.prepare("SELECT id FROM notebooks WHERE id=? AND course_id=?").get(notebookId, courseId);
+  if (!notebook) throw new Error("Notebook not found in this course.");
+  const ids = [...new Set(documentIds)];
+  if (ids.length > 500 || ids.some((id) => typeof id !== "string" || !id.trim())) throw new Error("Invalid notebook document list.");
+  if (ids.length) {
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = db.prepare("SELECT id FROM di_documents WHERE course_id=? AND id IN (" + placeholders + ")")
+      .all(courseId, ...ids) as Array<{ id: string }>;
+    if (rows.length !== ids.length) throw new Error("Every notebook source must be an imported document in the same course.");
+  }
+  const replace = db.transaction(() => {
+    db.prepare("DELETE FROM notebook_documents WHERE notebook_id=? AND course_id=?").run(notebookId, courseId);
+    const insert = db.prepare("INSERT INTO notebook_documents(notebook_id,document_id,course_id) VALUES(?,?,?)");
+    for (const id of ids) insert.run(notebookId, id, courseId);
+  });
+  replace();
+}
+
+function documentSearchResults(candidates: Array<RetrievalCandidate & { fusedScore?: number }>): DocumentSearchResult[] {
+  return candidates.map((candidate) => {
+    const metadata = candidate.metadata ?? {};
+    return {
+      documentId: typeof metadata.documentId === "string" ? metadata.documentId : "",
+      title: candidate.title ?? "",
+      filename: typeof metadata.filename === "string" ? metadata.filename : candidate.title ?? "",
+      unitType: typeof metadata.unitType === "string" ? metadata.unitType : "text",
+      unitNumber: typeof metadata.unitNumber === "number" ? metadata.unitNumber : 0,
+      chunkIndex: typeof metadata.chunkIndex === "number" ? metadata.chunkIndex : -1,
+      sourceRef: candidate.sourceRef,
+      excerpt: candidate.excerpt ?? "",
+      score: candidate.fusedScore ?? candidate.score,
+      modality: candidate.modality,
+      ...(typeof metadata.assetId === "string" ? { assetId: metadata.assetId } : {}),
+      ...(typeof metadata.mimeType === "string" ? { mimeType: metadata.mimeType } : {}),
+      ...(typeof metadata.status === "string" ? { assetStatus: metadata.status } : {}),
+    };
+  });
+}
+
+function retrievalResult(courseId: string, candidates: Array<RetrievalCandidate & { fusedScore?: number }>): RetrievalResult {
+  const results = documentSearchResults(candidates);
+  if (!results.length) {
+    return { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId, results: [], sufficiency: "unknown", sufficiencyReason: "not evaluated: no calibrated thresholds supplied" };
+  }
+  return {
+    status: "evidence",
+    message: "Candidate course excerpts and source visuals found; verify each excerpt before using it as an answer.",
+    courseId,
+    results,
+    sufficiency: "unknown",
+    sufficiencyReason: "not evaluated: no calibrated thresholds supplied",
+  };
+}
+
+/** Synchronous lexical compatibility entry point for existing callers. */
+export function retrieveCourseDocuments(db: Database.Database, courseId: string, query: string, limit = 8, notebookId?: string | null, lessonId?: string | null): RetrievalResult {
+  if (!courseId?.trim() || !query?.trim()) {
+    return { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId: courseId ?? "", results: [], sufficiency: "unknown", sufficiencyReason: "not evaluated: no calibrated thresholds supplied" };
+  }
+  initializeDocumentIntelligenceSchema(db);
+  const lexical = createSqliteLexicalProvider(db).retrieve(
+    { courseId, ...(notebookId ? { notebookId } : {}), ...(lessonId ? { lessonId } : {}) }, query, limit,
+  );
+  return retrievalResult(courseId, lexical.candidates);
+}
+
+/** Notebook-scoped hybrid FTS + optional local CLIP retrieval. */
+export async function retrieveCourseDocumentsHybrid(db: Database.Database, courseId: string, query: string, limit = 8, notebookId?: string | null, lessonId?: string | null): Promise<RetrievalResult> {
+  if (!courseId?.trim() || !query?.trim()) {
+    return { status: "no_evidence", message: "No matching excerpts were found in this course.", courseId: courseId ?? "", results: [], sufficiency: "unknown", sufficiencyReason: "not evaluated: no calibrated thresholds supplied" };
+  }
+  initializeDocumentIntelligenceSchema(db);
+  const scope = { courseId, ...(notebookId ? { notebookId } : {}), ...(lessonId ? { lessonId } : {}) };
+  const lexical = createSqliteLexicalProvider(db);
+  try {
+    const retrieved = await runRetrieval({
+      query, scope, limit,
+      providers: {
+        lexical,
+        ...(process.env.RETRIEVAL_CLIP_SEMANTIC === "1" ? { semantic: createClipSemanticProvider(db) } : {}),
+      },
+    });
+    return retrievalResult(courseId, retrieved.candidates);
+  } catch {
+    // Semantic indexing/model errors never suppress lexical course evidence.
+    return retrievalResult(courseId, lexical.retrieve(scope, query, limit).candidates);
+  }
 }
 
 export function mimeType(filename: string): string {
@@ -297,6 +486,8 @@ export function mimeType(filename: string): string {
     case ".docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     case ".pptx": return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     case ".txt": return "text/plain";
+    case ".md":
+    case ".markdown": return "text/markdown";
     default: throw new Error("Unsupported file format.");
   }
 }
