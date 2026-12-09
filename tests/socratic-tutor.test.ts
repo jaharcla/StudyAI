@@ -53,3 +53,12 @@ it("rejects answer-equivalent expressions even if the semantic judge would admit
   expect(result.rejected).toBe(1);
   expect(result.text).not.toContain("12/3");
 });
+
+it("accepts a plain tutor question only after screening the entire response", async () => {
+  const result = await runGuidedTurn({ ...base, call: async () => "Which inverse operation would help?", judgeCall: async () => verdict() });
+  expect(result.admitted).toBe(true);
+  expect(result.text).toBe("Which inverse operation would help?");
+  const bad = await runGuidedTurn({ ...base, maxCalls: 2, call: async () => "The answer is 4. Which operation gives it?", judgeCall: async () => verdict() });
+  expect(bad.admitted).toBe(false);
+  expect(bad.text).not.toContain("The answer is 4");
+});

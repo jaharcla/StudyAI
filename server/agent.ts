@@ -350,7 +350,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
       const provider = run.provider;
       const queueProvider: AIProvider = provider === "ollama" ? "ollama" : "cloud";
       const localJudge = judge && provider === "ollama" && guidedLocalJudge;
-      const runnable = (localJudge ? createTutorChatModel(provider, localJudge, providerSettings) : unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal; tags?: string[] }): Promise<AIMessage> };
+      const runnable = (tutorMode !== "direct" ? createTutorChatModel(provider, localJudge || run.model, providerSettings, judge ? "judge" : "candidate") : unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal; tags?: string[] }): Promise<AIMessage> };
       const estimatedTokens = estimateTutorMessageTokens(input);
       const inputBudget = Math.min(contextBudget, localJudge ? getTutorContextBudget(process.env, localJudge) : contextBudget) - providerSettings.maxCompletionTokens;
       if (estimatedTokens > inputBudget) throw new TutorContextBudgetError(estimatedTokens, inputBudget, diagnoseTutorMessages(input, inputBudget));
