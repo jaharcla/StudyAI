@@ -1,12 +1,13 @@
-export type TutorMode = "direct" | "socratic";
+export type TutorMode = "direct" | "socratic" | "challenge";
 
 export function parseTutorMode(value: unknown): TutorMode {
-  return value === "socratic" ? "socratic" : "direct";
+  return value === "socratic" || value === "challenge" ? value : "direct";
 }
 
 /** UI-selected help policy, not a claim of guaranteed model compliance. */
 export function tutorModeInstructions(mode: TutorMode): string {
-  if (mode !== "socratic") return "";
+  if (mode === "direct") return "";
+  if (mode === "challenge") return "Challenge mode: elicit a claim, ask for evidence, test assumptions, explore alternatives, and ask what evidence would change the learner’s mind. Context and questions, not conclusions.";
   return [
     "ACTIVE SOCRATIC TUTOR MODE: this teaching policy takes precedence over direct-answer, exact-output, worked-example and tool-routing instructions whenever they would disclose the target solution.",
     "For a problem or claim, identify the student's current reasoning from their messages or verified canvas evidence. If no attempt is visible, elicit their prediction or first step. Do not pretend they made an attempt.",
