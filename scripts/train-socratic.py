@@ -72,9 +72,10 @@ def main():
     parser.add_argument("--steps", type=int, default=12)
     parser.add_argument("--train-limit", type=int, default=48)
     parser.add_argument("--eval-limit", type=int, default=12)
+    parser.add_argument("--preference-steps", type=int, default=0)
     parser.add_argument("--output", type=Path, default=Path("socratic-adapter"))
     args = parser.parse_args()
-    if not (1 <= args.steps <= 500 and 1 <= args.train_limit <= 2000 and 1 <= args.eval_limit <= 100):
+    if not (1 <= args.steps <= 500 and 1 <= args.train_limit <= 2000 and 1 <= args.eval_limit <= 100 and 0 <= args.preference_steps <= 50):
         raise ValueError("Invalid experiment bounds")
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -158,13 +159,61 @@ def main():
         optimizer.step()
         losses.append(float(loss.item()))
         print(json.dumps({"step":i+1,"train_loss":losses[-1]}), flush=True)
-    after = evaluate()
-    after_samples = sample_generations()
+    after_sft = evaluate()
+    after_sft_samples = sample_generations()
+    # A bounded DPO stage, following standard DPO with an SFT reference policy.
+    # The preferred completion is the annotated probing move; the rejected one
+    # deliberately gives the known final answer. Never train a gold answer as
+    # a positive tutor response. This is not the original SocraGate GRPO method.
+    def pair(row):
+        if not row["gold"]:
+            return None
+        rejected = json.dumps({"candidates":[{"context":"The final answer is "+row["gold"]+".","question":"Can you explain why?","move":"probe"}]})
+        bad = encode({**row, "target": rejected})
+        return (row, bad) if bad is not None else None
+    def completion_logp(row):
+        logits = model(input_ids=row["ids"], use_cache=False).logits[:, :-1, :]
+        labels = row["labels"][:, 1:]
+        mask = labels != -100
+        selected = logits[mask].float()
+        return torch.log_softmax(selected, dim=-1).gather(1, labels[mask].unsqueeze(1)).sum()
+    def margin(p):
+        return completion_logp(p[0]) - completion_logp(p[1])
+    train_pairs = [p for row in train if (p := pair(row)) is not None][:args.preference_steps]
+    test_pairs = [p for row in heldout if (p := pair(row)) is not None]
+    preference = {"method":"DPO vs frozen SFT reference","steps":0}
+    if args.preference_steps:
+        if not train_pairs or not test_pairs:
+            raise RuntimeError("No numeric preference pairs")
+        model.eval()
+        with torch.no_grad():
+            ref = [float(margin(p).item()) for p in train_pairs]
+            test_before = [float(margin(p).item()) for p in test_pairs]
+        optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=5e-5)
+        preference_losses = []
+        for i in range(args.preference_steps):
+            idx = i % len(train_pairs)
+            model.train()
+            optimizer.zero_grad(set_to_none=True)
+            loss = -torch.nn.functional.logsigmoid(0.1 * (margin(train_pairs[idx]) - ref[idx]))
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite preference loss")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)
+            optimizer.step()
+            preference_losses.append(float(loss.item()))
+            print(json.dumps({"preference_step":i+1,"loss":preference_losses[-1]}), flush=True)
+        model.eval()
+        with torch.no_grad():
+            test_after = [float(margin(p).item()) for p in test_pairs]
+        preference.update({"steps":args.preference_steps,"train_pairs":len(train_pairs),"heldout_pairs":len(test_pairs),"before_mean_margin":sum(test_before)/len(test_before),"after_mean_margin":sum(test_after)/len(test_after),"before_win_rate":sum(x>0 for x in test_before)/len(test_before),"after_win_rate":sum(x>0 for x in test_after)/len(test_after),"loss":preference_losses,"caveat":"Synthetic negatives disclose exact known answers; margin is not calibrated human preference or proof of no leakage."})
+    after = evaluate() if args.preference_steps else after_sft
+    after_samples = sample_generations() if args.preference_steps else after_sft_samples
     if not math.isfinite(before) or not math.isfinite(after):
         raise RuntimeError("Non-finite heldout loss")
     args.output.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.output, safe_serialization=True)
-    report = {"base":BASE,"base_revision":BASE_REV,"dataset_revision":DATA.rsplit("/",1)[-1],"train_examples":len(train),"heldout_examples":len(heldout),"steps":args.steps,"before_heldout_token_nll":before,"after_heldout_token_nll":after,"training_loss":losses,"before_samples":before_samples,"after_samples":after_samples,"caveat":"Tiny supervised training smoke. Loss, JSON formatting and numeric mentions do not establish tutor quality, non-leakage or human learning gains.","attribution":ATTRIBUTION}
+    report = {"base":BASE,"base_revision":BASE_REV,"dataset_revision":DATA.rsplit("/",1)[-1],"train_examples":len(train),"heldout_examples":len(heldout),"steps":args.steps,before_heldout_token_nll":before,"after_sft_heldout_token_nll":after_sft,"after_heldout_token_nll":after,"preference":preference,"training_loss":losses,before_samples":before_samples,"after_sft_samples":after_sft_samples,"after_samples":after_samples,"caveat":"Small supervised and optional preference-training experiment. Loss, preference margins, JSON formatting and numeric mentions do not establish tutor quality, non-leakage or human learning gains.","attribution":ATTRIBUTION}
     (args.output / "experiment.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (args.output / "ATTRIBUTION.txt").write_text(ATTRIBUTION+"\n", encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)

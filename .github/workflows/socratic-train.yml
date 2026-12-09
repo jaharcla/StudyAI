@@ -28,11 +28,11 @@ jobs:
           /tmp/socratic-venv/bin/pip install --no-cache-dir transformers==4.51.3 peft==0.15.2
       - name: Train LoRA and measure held-out loss
         run: |
-          /tmp/socratic-venv/bin/python scripts/train-socratic.py --steps 12 --train-limit 48 --eval-limit 12 --output socratic-adapter
+          /tmp/socratic-venv/bin/python scripts/train-socratic.py --steps 64 --train-limit 128 --eval-limit 24 --preference-steps 12 --output socratic-adapter
           cat socratic-adapter/experiment.json >> "$GITHUB_STEP_SUMMARY"
       - name: Save experimental adapter and report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: socratic-mathdial-lora-experiment
+          name: socratic-mathdial-lora-dpo-experiment
           path: socratic-adapter/
           retention-days: 7
