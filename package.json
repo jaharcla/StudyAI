@@ -19,6 +19,7 @@
     "lint": "eslint .",
     "verify": "tsc -b && vitest run && playwright test",
     "benchmark:canvas": "tsx scripts/benchmark-canvas.ts",
+    "benchmark:socratic": "tsx scripts/benchmark-socratic.ts",
     "benchmark:artifacts": "tsx scripts/benchmark-artifacts.ts",
     "generate:artifacts": "tsx scripts/generate-artifact-records.ts",
     "verify:artifact-legality": "tsx scripts/verify-artifact-legality.ts"

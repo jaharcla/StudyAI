@@ -27,7 +27,7 @@ import { buildTutorEvidenceContract, shouldAttachEvidenceContract } from "./tuto
 import { getTutorProviderSettings, nextTutorFallbackProvider, tutorModelForProvider, type TutorProvider } from "./tutor-provider.js";
 import { createTutorChatModel, type TutorChatModel } from "./tutor-chat-model.js";
 import { parseTutorMode, tutorModeInstructions, tutorModeAllowsTool } from "../src/tutor/mode.js";
-import { advanceGuidedState, runGuidedTurn, type GuidedState } from "./socratic-tutor.js";
+import { advanceGuidedState, isGuidedReset, runGuidedTurn, type GuidedState } from "./socratic-tutor.js";
 import { LearningService } from "./learning/service.js";
 import { LearningActivityService } from "./learning/activities/service.js";
 
@@ -185,8 +185,17 @@ async function tutor(state: typeof State.State, config?: unknown) {
     ? { name: "make_library_artifact", description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, or make slides. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.", schema: z.object({ kind: z.enum(["quiz", "cards", "slides"]), focus: z.string().min(1).max(300), count: z.number().int().min(2).max(12).optional() }).strict() } : undefined;
   let evidence: RetrievalResult | null = null;
   const task = objectValue(objectValue(trustedActivityContext).task);
-  const guidedScope = `${activeScope}:${typeof task.id === "string" ? task.id : ""}`;
-  const guided = tutorMode === "direct" ? null : advanceGuidedState(state.guidedState, { scope: guidedScope, mode: tutorMode, query, messageId: String(state.messages[lastUser]?.id ?? ""), task: typeof task.prompt === "string" ? task.prompt : undefined });
+  const guidedScope = `${activeScope}:${typeof task.id === "string" ? task.id : ""}:${typeof objectValue(trustedActivityContext).attemptId === "string" ? objectValue(trustedActivityContext).attemptId : ""}`;
+  let priorGuidedState = state.guidedState;
+  // Remote clients can replay scoped messages without the graph annotation. Rebuild
+  // explicit hint progress from user turns, never from inferred mastery or model output.
+  if (tutorMode !== "direct" && !priorGuidedState && state.activeScope === activeScope) {
+    for (const message of conversation.slice(0, -1)) {
+      if ((message?._getType?.() ?? message?.type) !== "human") continue;
+      priorGuidedState = advanceGuidedState(priorGuidedState, { scope: guidedScope, mode: tutorMode, query: messageText(message.content), messageId: String(message.id ?? ""), task: typeof task.prompt === "string" ? task.prompt : undefined }).state;
+    }
+  }
+  const guided = tutorMode === "direct" ? null : advanceGuidedState(priorGuidedState, { scope: guidedScope, mode: tutorMode, query, messageId: String(state.messages[lastUser]?.id ?? ""), task: typeof task.prompt === "string" ? task.prompt : undefined });
   if (course && retrievalRequested) evidence = retrieveCourseDocuments(db, course.id, guided ? `${guided.state.problem} ${query}`.trim().slice(0, 500) : query);
 
   let providerSettings: ReturnType<typeof getTutorProviderSettings>;
@@ -390,6 +399,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
   };
   if (guided) {
     if (greetingOnly(query)) return { activeScope, scopeStart, guidedState: state.guidedState, messages: [new AIMessage("Hi! What would you like to work through together?")] };
+    if (isGuidedReset(query)) return { activeScope, scopeStart: String(state.messages[lastUser]?.id ?? ""), guidedState: guided.state, messages: [new AIMessage("What new problem or claim would you like to investigate?")] };
     const outcome = await runGuidedTurn({
       stage: guided.stage, state: guided.state,
       evidence: budgeted.evidenceJson, canvas: budgeted.canvasJson,

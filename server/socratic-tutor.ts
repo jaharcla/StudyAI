@@ -1,4 +1,5 @@
 import type { TutorMode } from "../src/tutor/mode.js";
+import { referenceLeak, simpleLinearReference, type GuidedReference } from "./socratic-reference.js";
 
 export type GuidedMode = Exclude<TutorMode, "direct">;
 export type GuidedStage = "orient" | "concept" | "next-step" | "transfer" | "challenge";
@@ -17,7 +18,7 @@ export function advanceGuidedState(previous: GuidedState | null | undefined, inp
   const state: GuidedState = fresh
     ? { scope: input.scope, mode: input.mode, problem: cap(input.task || query.replace(reset, ""), 1000), turns: 0, hintLevel: 0, lastMessageId: "" }
     : { ...previous };
-  if (!state.problem && !hint.test(query)) state.problem = cap(input.task || query, 1000);
+  if (!state.problem && !hint.test(query) && !reset.test(query)) state.problem = cap(input.task || query, 1000);
   if (!input.messageId || input.messageId !== state.lastMessageId) {
     state.turns = Math.min(1000, state.turns + 1);
     if (hint.test(query)) state.hintLevel = Math.min(2, state.hintLevel + 1);
@@ -42,8 +43,9 @@ function parseCandidates(raw: string): Candidate[] {
     return [{ context: r.context.trim(), question: r.question.trim(), move: r.move as Candidate["move"] }];
   });
 }
-export function deterministicLeakReason(candidate: Candidate): string | undefined {
+export function deterministicLeakReason(candidate: Candidate, reference?: GuidedReference): string | undefined {
   const text = [candidate.context, candidate.question].join("\n");
+  if (referenceLeak(text, reference)) return "answer-equivalent reference";
   if (!candidate.question.endsWith("?") || candidate.question.split("?").length !== 2 || candidate.context.includes("?")) return "require one focused question";
   if (/\b(?:the (?:final |correct )?answer (?:is|equals)|the correct (?:choice|option) is|therefore the solution is|select option [A-E]\b|answer key|final answer\s*[:=]|the solution is)\b/i.test(text)) return "explicit answer disclosure";
   if (/\x60\x60\x60|<\/?(?:script|iframe|img|tool)\b|\]\((?!#studyai-citation=)/i.test(text)) return "unsafe output";
@@ -62,6 +64,8 @@ function admittedIndices(raw: string, count: number): Set<number> {
   }
   return passed;
 }
+export function isGuidedReset(query: string): boolean { return reset.test(query.trim()) && !query.trim().replace(reset, "").trim(); }
+
 export function fallbackProbe(stage: GuidedStage): string {
   if (stage === "challenge") return "What evidence would make you revise your current claim?";
   if (stage === "concept") return "Which principle from your notes seems relevant, and where are you having trouble applying it?";
@@ -82,8 +86,9 @@ const judge = [
   "Check correctness, course grounding and whether guidance advances learner reasoning without doing the cognitive work for them. Only admit useful, grounded, non-leaking, certain candidates. General context explicitly labeled as such may be grounded; a pure question need not cite a fact it does not state.",
   'Return ONLY JSON {"verdicts":[{"index":0,"leaks":false,"grounded":true,"useful":true,"uncertain":false}]} for all candidates, zero-based indices. No other fields.'
 ].join(" ");
-export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedState; evidence: string; canvas: string; history: Array<{ role: string; text: string }>; call: GuidedCall; maxCalls?: number }): Promise<GuidedOutcome> {
+export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedState; evidence: string; canvas: string; history: Array<{ role: string; text: string }>; call: GuidedCall; maxCalls?: number; reference?: GuidedReference }): Promise<GuidedOutcome> {
   const payload = { stage: input.stage, mode: input.state.mode, problem: input.state.problem, hintLevel: input.state.hintLevel, evidence: input.evidence, canvas: input.canvas, history: input.history.slice(-10).map(m => ({ role: m.role, text: cap(m.text, 2000) })) };
+  const reference = input.reference ?? simpleLinearReference(input.state.problem);
   let attempts = 0, rejected = 0, calls = 0;
   const maxCalls = Math.max(0, Math.min(4, input.maxCalls ?? 4));
   while (calls + 2 <= maxCalls) {
@@ -93,12 +98,12 @@ export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedSt
       calls++;
       candidates = parseCandidates(await input.call(generator + (attempts > 1 ? " Previous candidates were rejected. Ask a safer, more diagnostic question with less detail." : ""), JSON.stringify(payload)));
     } catch { break; }
-    const safe = candidates.filter(candidate => !deterministicLeakReason(candidate));
+    const safe = candidates.filter(candidate => !deterministicLeakReason(candidate, reference));
     rejected += candidates.length - safe.length;
     if (!safe.length) continue;
     try {
       calls++;
-      const allowed = admittedIndices(await input.call(judge, JSON.stringify({ ...payload, candidates: safe })), safe.length);
+      const allowed = admittedIndices(await input.call(judge, JSON.stringify({ ...payload, candidates: safe, reference: reference ?? null })), safe.length);
       rejected += safe.length - allowed.size;
       const index = safe.findIndex((_, i) => allowed.has(i));
       if (index >= 0) {

@@ -26,11 +26,11 @@ describe("guided tutoring state and admission", () => {
     expect(result.text).toContain("inverse operations");
   });
   it("regenerates a rejected candidate and admits only a newly screened one", async () => {
-    const replies = [candidate("Use x=12/3."), verdict(true), candidate("Think of the inverse operation."), verdict()];
+    const replies = [candidate("Perform every remaining operation in order."), verdict(true), candidate("Think of the inverse operation."), verdict()];
     const result = await runGuidedTurn({ ...base, call: async () => replies.shift() ?? "" });
     expect(result.attempts).toBe(2);
     expect(result.rejected).toBe(1);
-    expect(result.text).not.toContain("12/3");
+    expect(result.text).not.toContain("every remaining operation");
   });
   it("fails closed on uncertain, malformed, or unavailable judgments", async () => {
     for (const judge of [verdict(false, true), "not JSON", '{"verdicts":[]}']) {
@@ -41,4 +41,15 @@ describe("guided tutoring state and admission", () => {
     const failed = await runGuidedTurn({ ...base, call: async () => { throw new Error("offline"); } });
     expect(failed.admitted).toBe(false);
   });
+});
+
+it("rejects answer-equivalent expressions even if the semantic judge would admit them", async () => {
+  const replies = [JSON.stringify({ candidates: [
+    { context: "Use x=(12/3).", question: "Why?", move: "hint" },
+    { context: "Consider the inverse operation.", question: "What could undo multiplication?", move: "hint" }
+  ] }), verdict()];
+  const result = await runGuidedTurn({ ...base, call: async () => replies.shift() ?? "" });
+  expect(result.admitted).toBe(true);
+  expect(result.rejected).toBe(1);
+  expect(result.text).not.toContain("12/3");
 });
