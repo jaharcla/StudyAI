@@ -19,3 +19,15 @@ test("Challenge mode can be selected independently", async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel("Teaching mode")).toHaveValue("challenge");
 });
+
+test("guided-mode controls send a real scoped new-problem turn without a model", async ({ page, request }) => {
+  const { createCourseWithLesson, selectCourseOnPage } = await import("./helpers");
+  const { course } = await createCourseWithLesson(request, "Socratic mode smoke " + Date.now(), "Guided problem");
+  await page.goto("/");
+  await selectCourseOnPage(page, course.title);
+  await page.getByLabel("Teaching mode").selectOption("socratic");
+  await expect(page.getByRole("button", { name: "More specific hint" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test my understanding" })).toBeVisible();
+  await page.getByRole("button", { name: "New problem", exact: true }).click();
+  await expect(page.getByTestId("copilot-assistant-message").last()).toContainText("What new problem or claim would you like to investigate?", { timeout: 30000 });
+});

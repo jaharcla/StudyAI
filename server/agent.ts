@@ -67,8 +67,10 @@ async function tutor(state: typeof State.State, config?: unknown) {
   const contexts = state.copilotkit?.context ?? [];
   const workspace = objectValue(contexts.find((item) => item.description === "StudyAI current workspace and structured canvas metadata")?.value);
   const modelContext = objectValue(contexts.find((item) => item.description === "StudyAI selected model")?.value);
-  const selectedModel = typeof modelContext.model === "string" ? modelContext.model : "";
   const tutorMode = parseTutorMode(modelContext.tutorMode);
+  const guidedLocalModel = tutorMode !== "direct" ? process.env.TUTOR_GUIDED_OLLAMA_MODEL?.trim() : undefined;
+  const guidedLocalJudge = tutorMode !== "direct" ? process.env.TUTOR_GUIDED_OLLAMA_JUDGE_MODEL?.trim() : undefined;
+  const selectedModel = guidedLocalModel || (typeof modelContext.model === "string" ? modelContext.model : "");
   const activeCourseId = typeof workspace.courseId === "string" ? workspace.courseId : "";
   const course = db.prepare("SELECT id,title FROM courses WHERE id=?").get(activeCourseId) as { id: string; title: string } | undefined;
   const lesson = course && typeof workspace.lessonId === "string" ? db.prepare("SELECT id FROM lessons WHERE course_id=? AND id=?").get(course.id, workspace.lessonId) : undefined;
@@ -342,14 +344,15 @@ async function tutor(state: typeof State.State, config?: unknown) {
   let baseModel: TutorChatModel = createTutorChatModel(run.provider, run.model, providerSettings);
   let model = bindTutorTools(baseModel, tools);
   const history = [system, ...budgeted.conversation];
-  const invoke = async (input: typeof history, unbound = false): Promise<AIMessage> => {
+  const invoke = async (input: typeof history, unbound = false, judge = false): Promise<AIMessage> => {
     let invocationRetries = 0;
     while (true) {
       const provider = run.provider;
       const queueProvider: AIProvider = provider === "ollama" ? "ollama" : "cloud";
-      const runnable = (unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal; tags?: string[] }): Promise<AIMessage> };
+      const localJudge = judge && provider === "ollama" && guidedLocalJudge;
+      const runnable = (localJudge ? createTutorChatModel(provider, localJudge, providerSettings) : unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal; tags?: string[] }): Promise<AIMessage> };
       const estimatedTokens = estimateTutorMessageTokens(input);
-      const inputBudget = contextBudget - providerSettings.maxCompletionTokens;
+      const inputBudget = Math.min(contextBudget, localJudge ? getTutorContextBudget(process.env, localJudge) : contextBudget) - providerSettings.maxCompletionTokens;
       if (estimatedTokens > inputBudget) throw new TutorContextBudgetError(estimatedTokens, inputBudget, diagnoseTutorMessages(input, inputBudget));
       if (requestSignal?.aborted) throw requestSignal.reason ?? new Error("Request was aborted.");
       if (run.invocationCount >= providerSettings.maxProviderCalls) throw new TutorRequestLimitError("provider_call_limit");
@@ -369,7 +372,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
         }
         return response;
       } catch (error) {
-        if (requestSignal?.aborted || classifyModelFailure(error) === "cancelled") throw error;
+        if (localJudge || requestSignal?.aborted || classifyModelFailure(error) === "cancelled") throw error;
         const failure = classifyModelFailure(error);
         if (failure === "context_budget_exceeded") throw error;
         if (error instanceof AIRequestQueueFullError) throw error;
@@ -406,6 +409,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
       history: budgeted.conversation.filter((m) => ["human", "ai"].includes(m?._getType?.() ?? m?.type)).map((m) => ({ role: m?._getType?.() ?? m?.type, text: messageText(m.content) })),
       maxCalls: providerSettings.maxProviderCalls,
       call: async (instruction, payload) => messageText((await invoke([new SystemMessage(instruction), new HumanMessage(payload)], true)).content),
+      judgeCall: async (instruction, payload) => messageText((await invoke([new SystemMessage(instruction), new HumanMessage(payload)], true, true)).content),
     });
     const candidates = evidence?.status === "evidence" && !budgeted.courseEvidenceDropped ? evidence.results : [];
     const studentResponse = presentTutorResponse(outcome.text, candidates, { linkMentionedSource: false, redactCanvasIds: true });

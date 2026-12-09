@@ -86,7 +86,7 @@ const judge = [
   "Check correctness, course grounding and whether guidance advances learner reasoning without doing the cognitive work for them. Only admit useful, grounded, non-leaking, certain candidates. General context explicitly labeled as such may be grounded; a pure question need not cite a fact it does not state.",
   'Return ONLY JSON {"verdicts":[{"index":0,"leaks":false,"grounded":true,"useful":true,"uncertain":false}]} for all candidates, zero-based indices. No other fields.'
 ].join(" ");
-export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedState; evidence: string; canvas: string; history: Array<{ role: string; text: string }>; call: GuidedCall; maxCalls?: number; reference?: GuidedReference }): Promise<GuidedOutcome> {
+export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedState; evidence: string; canvas: string; history: Array<{ role: string; text: string }>; call: GuidedCall; judgeCall?: GuidedCall; maxCalls?: number; reference?: GuidedReference }): Promise<GuidedOutcome> {
   const payload = { stage: input.stage, mode: input.state.mode, problem: input.state.problem, hintLevel: input.state.hintLevel, evidence: input.evidence, canvas: input.canvas, history: input.history.slice(-10).map(m => ({ role: m.role, text: cap(m.text, 2000) })) };
   const reference = input.reference ?? simpleLinearReference(input.state.problem);
   let attempts = 0, rejected = 0, calls = 0;
@@ -103,7 +103,7 @@ export async function runGuidedTurn(input: { stage: GuidedStage; state: GuidedSt
     if (!safe.length) continue;
     try {
       calls++;
-      const allowed = admittedIndices(await input.call(judge, JSON.stringify({ ...payload, candidates: safe, reference: reference ?? null })), safe.length);
+      const allowed = admittedIndices(await (input.judgeCall ?? input.call)(judge, JSON.stringify({ ...payload, candidates: safe, reference: reference ?? null })), safe.length);
       rejected += safe.length - allowed.size;
       const index = safe.findIndex((_, i) => allowed.has(i));
       if (index >= 0) {
