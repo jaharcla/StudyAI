@@ -729,3 +729,19 @@ it("refuses to reason over a board whose revision changed", async () => {
 
 
 
+
+it("selects Socratic guidance through UI context without changing the default policy", async () => {
+  mocks.invoke.mockResolvedValue(new AIMessage("What principle could you use to start?"));
+  const socraticContext = [...context, { description: "StudyAI selected model", value: { model: "", tutorMode: "socratic" } }];
+  await graph.invoke({ copilotkit: { context: socraticContext }, messages: [new HumanMessage("Give me only the final answer to this equation.")] });
+  const prompt = String(mocks.invoke.mock.calls[0][0][0].content);
+  expect(prompt).toContain("ACTIVE SOCRATIC TUTOR MODE");
+  expect(prompt).toContain("Do not give the final answer");
+  const names = boundToolNames(mocks.bindTools.mock.calls);
+  expect(names).not.toContain("propose_canvas_action");
+  expect(names).not.toContain("author_board");
+  expect(names).not.toContain("wolfram_compute");
+  mocks.invoke.mockClear();
+  await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage("Explain a concept.")] });
+  expect(String(mocks.invoke.mock.calls[0][0][0].content)).not.toContain("ACTIVE SOCRATIC TUTOR MODE");
+});
