@@ -26,6 +26,8 @@ import { presentTutorResponse, projectTutorContexts, renderTutorResponse, stripT
 import { buildTutorEvidenceContract, shouldAttachEvidenceContract } from "./tutor-evidence-contract.js";
 import { getTutorProviderSettings, nextTutorFallbackProvider, tutorModelForProvider, type TutorProvider } from "./tutor-provider.js";
 import { createTutorChatModel, type TutorChatModel } from "./tutor-chat-model.js";
+import { parseTutorMode, tutorModeInstructions, tutorModeAllowsTool } from "../src/tutor/mode.js";
+import { advanceGuidedState, isGuidedReset, runGuidedTurn, type GuidedState } from "./socratic-tutor.js";
 import { LearningService } from "./learning/service.js";
 import { LearningActivityService } from "./learning/activities/service.js";
 
@@ -34,6 +36,7 @@ const State = Annotation.Root({
   messages: Annotation<any[]>({ reducer: addMessages, default: () => [] }),
   activeScope: Annotation<string>({ reducer: (_, next) => next, default: () => "" }),
   scopeStart: Annotation<string>({ reducer: (_, next) => next, default: () => "" }),
+  guidedState: Annotation<GuidedState | null>({ reducer: (_, next) => next, default: () => null }),
 });
 
 const tutorLearning = new LearningService(db);
@@ -64,7 +67,10 @@ async function tutor(state: typeof State.State, config?: unknown) {
   const contexts = state.copilotkit?.context ?? [];
   const workspace = objectValue(contexts.find((item) => item.description === "StudyAI current workspace and structured canvas metadata")?.value);
   const modelContext = objectValue(contexts.find((item) => item.description === "StudyAI selected model")?.value);
-  const selectedModel = typeof modelContext.model === "string" ? modelContext.model : "";
+  const tutorMode = parseTutorMode(modelContext.tutorMode);
+  const guidedLocalModel = tutorMode !== "direct" ? process.env.TUTOR_GUIDED_OLLAMA_MODEL?.trim() : undefined;
+  const guidedLocalJudge = tutorMode !== "direct" ? process.env.TUTOR_GUIDED_OLLAMA_JUDGE_MODEL?.trim() : undefined;
+  const selectedModel = guidedLocalModel || (typeof modelContext.model === "string" ? modelContext.model : "");
   const activeCourseId = typeof workspace.courseId === "string" ? workspace.courseId : "";
   const course = db.prepare("SELECT id,title FROM courses WHERE id=?").get(activeCourseId) as { id: string; title: string } | undefined;
   const lesson = course && typeof workspace.lessonId === "string" ? db.prepare("SELECT id FROM lessons WHERE course_id=? AND id=?").get(course.id, workspace.lessonId) : undefined;
@@ -75,7 +81,8 @@ async function tutor(state: typeof State.State, config?: unknown) {
   const startIndex = scopeStart ? state.messages.findIndex((message) => message.id === scopeStart) : 0;
   const conversation = state.messages.slice(Math.max(0, startIndex));
   const query = latestUserText(state.messages);
-  const retrievalRequested = Boolean(course && shouldRetrieveCourseDocuments(query));
+  const exactOutput = tutorMode === "direct" && isExactOutputRequest(query);
+  const retrievalRequested = Boolean(course && (tutorMode !== "direct" ? !greetingOnly(query) : shouldRetrieveCourseDocuments(query)));
   const retrieval = course && retrievalRequested ? createDocumentRetrievalTool(db, course.id) : undefined;
   const scienceTools = createScienceTools();
   // Opt-in only: with the flag off the tutor prompt, tools and canvas benchmark stay unchanged.
@@ -179,7 +186,19 @@ async function tutor(state: typeof State.State, config?: unknown) {
   const libraryArtifact = state.copilotkit.actions?.some((action) => action.name === "make_library_artifact")
     ? { name: "make_library_artifact", description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, or make slides. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.", schema: z.object({ kind: z.enum(["quiz", "cards", "slides"]), focus: z.string().min(1).max(300), count: z.number().int().min(2).max(12).optional() }).strict() } : undefined;
   let evidence: RetrievalResult | null = null;
-  if (course && retrievalRequested) evidence = retrieveCourseDocuments(db, course.id, query);
+  const task = objectValue(objectValue(trustedActivityContext).task);
+  const guidedScope = `${activeScope}:${typeof task.id === "string" ? task.id : ""}:${typeof objectValue(trustedActivityContext).attemptId === "string" ? objectValue(trustedActivityContext).attemptId : ""}`;
+  let priorGuidedState = state.guidedState;
+  // Remote clients can replay scoped messages without the graph annotation. Rebuild
+  // explicit hint progress from user turns, never from inferred mastery or model output.
+  if (tutorMode !== "direct" && !priorGuidedState && state.activeScope === activeScope) {
+    for (const message of conversation.slice(0, -1)) {
+      if ((message?._getType?.() ?? message?.type) !== "human") continue;
+      priorGuidedState = advanceGuidedState(priorGuidedState, { scope: guidedScope, mode: tutorMode, query: messageText(message.content), messageId: String(message.id ?? ""), task: typeof task.prompt === "string" ? task.prompt : undefined }).state;
+    }
+  }
+  const guided = tutorMode === "direct" ? null : advanceGuidedState(priorGuidedState, { scope: guidedScope, mode: tutorMode, query, messageId: String(state.messages[lastUser]?.id ?? ""), task: typeof task.prompt === "string" ? task.prompt : undefined });
+  if (course && retrievalRequested) evidence = retrieveCourseDocuments(db, course.id, guided ? `${guided.state.problem} ${query}`.trim().slice(0, 500) : query);
 
   let providerSettings: ReturnType<typeof getTutorProviderSettings>;
   let contextBudget: number;
@@ -198,7 +217,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
   // A local pass is free and bounded. A cloud board pass would spend provider budget that
   // the request accounting below does not see, so Groq only reasons when explicitly asked.
   const reasoningPermitted = reasoningMode === "always" || (reasoningMode === "auto" && providerSettings.provider === "ollama");
-  if (reasoningPermitted && reasoningWantedForBoard && savedShapeContext) {
+  if (tutorMode === "direct" && reasoningPermitted && reasoningWantedForBoard && savedShapeContext) {
     try {
       if (typeof quickdrawScope.revision === "number" && savedBoardRevision !== undefined && quickdrawScope.revision !== savedBoardRevision) throw new Error("the saved board revision changed while reasoning");
       const chunks = buildCanvasChunks({ shapes: [...savedShapeContext.selected, ...savedShapeContext.visible], objects: savedObjects, question: query, selectedIds: savedShapeContext.selected.map((shape) => shape.id) });
@@ -234,7 +253,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     ...(reasoningAnswerContext ? [{ description: "Canvas reasoning state", value: reasoningAnswerContext }] : []),
     ...(reasoningWarning ? [{ description: "StudyAI canvas reasoning status", value: { available: false, warning: reasoningWarning } }] : []),
   ];
-  const rawCanvasMetadataRequested = requestsCanvasMetadata(query);
+  const rawCanvasMetadataRequested = tutorMode === "direct" && requestsCanvasMetadata(query);
   const promptContexts = projectTutorContexts(rawPromptContexts, rawCanvasMetadataRequested);
   const availableToolNames = [
     ...(retrieval ? ["search_course_documents"] : []),
@@ -275,7 +294,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     (externalToolsEnabled
       ? "TOOL RULE: If the user asks for an exact computation, symbolic algebra, calculus, a curated scientific value, or a chart, you MUST call the matching tool before you answer. If the user names a tool, call it. Never answer those requests from memory. " +
         "wolfram_compute and wolfram_alpha return exact external computations or curated data: use them when the answer needs symbolic algebra, calculus, matrix algebra, units, or authoritative scientific data, and say the result comes from Wolfram. A Wolfram result ending in an error message means the computation failed; do not present it as an answer. show_vegalite_chart renders an interactive chart in the chat from a mark, field names, and an array of row objects; use it when a visualization would help the student explore data. "
-      : "") + toolGuide;
+      : "") + toolGuide + (tutorMode === "socratic" ? " " + tutorModeInstructions(tutorMode) : "");
   // Only an actual match belongs in the frame. The "no matching excerpts" envelope is ~120
   // characters of nothing, paid on every question that finds no course text.
   const promptEvidence = evidence?.status === "evidence" ? evidence : null;
@@ -302,15 +321,16 @@ async function tutor(state: typeof State.State, config?: unknown) {
   // is not choosing among a dozen schemas. Fall back to the full set when no
   // route matched, so capability is never silently lost.
   const selectTools = (provider: TutorProvider) => {
-    const candidates = toolsForProvider(provider);
+    if (tutorMode !== "direct") return [];
+    const candidates = toolsForProvider(provider).filter((tool) => tutorModeAllowsTool(tutorMode, tool.name));
     if (!recommendedTools.length) return candidates;
     const selected = candidates.filter((tool) => recommendedTools.includes(tool.name));
     // author_board is the one composite authoring verb. A keyword route naming a lower-level tool
     // must never make the verb unavailable — the model decides which tool fits the request.
-    if (authorBoard && !selected.includes(authorBoard)) selected.push(authorBoard);
+    if (authorBoard && candidates.includes(authorBoard) && !selected.includes(authorBoard)) selected.push(authorBoard);
     // External tools have no keyword route yet, so keep them available when opted in.
     for (const externalTool of [...wolframTools, ...(vegaChart ? [vegaChart] : [])]) {
-      if (!selected.includes(externalTool)) selected.push(externalTool);
+      if (candidates.includes(externalTool) && !selected.includes(externalTool)) selected.push(externalTool);
     }
     if (selected.some((tool) => ["propose_canvas_action", "propose_canvas_edit", "propose_scientific_object", "author_board"].includes(tool.name))) {
       for (const name of ["get_canvas_state", "describe_canvas", "get_artifact_capabilities"]) {
@@ -324,14 +344,15 @@ async function tutor(state: typeof State.State, config?: unknown) {
   let baseModel: TutorChatModel = createTutorChatModel(run.provider, run.model, providerSettings);
   let model = bindTutorTools(baseModel, tools);
   const history = [system, ...budgeted.conversation];
-  const invoke = async (input: typeof history, unbound = false): Promise<AIMessage> => {
+  const invoke = async (input: typeof history, unbound = false, judge = false): Promise<AIMessage> => {
     let invocationRetries = 0;
     while (true) {
       const provider = run.provider;
       const queueProvider: AIProvider = provider === "ollama" ? "ollama" : "cloud";
-      const runnable = (unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal }): Promise<AIMessage> };
+      const localJudge = judge && provider === "ollama" && guidedLocalJudge;
+      const runnable = (tutorMode !== "direct" ? createTutorChatModel(provider, localJudge || run.model, providerSettings, judge ? "judge" : "candidate") : unbound ? baseModel : model) as { invoke(input: typeof history, options?: { signal?: AbortSignal; tags?: string[] }): Promise<AIMessage> };
       const estimatedTokens = estimateTutorMessageTokens(input);
-      const inputBudget = contextBudget - providerSettings.maxCompletionTokens;
+      const inputBudget = Math.min(contextBudget, localJudge ? getTutorContextBudget(process.env, localJudge) : contextBudget) - providerSettings.maxCompletionTokens;
       if (estimatedTokens > inputBudget) throw new TutorContextBudgetError(estimatedTokens, inputBudget, diagnoseTutorMessages(input, inputBudget));
       if (requestSignal?.aborted) throw requestSignal.reason ?? new Error("Request was aborted.");
       if (run.invocationCount >= providerSettings.maxProviderCalls) throw new TutorRequestLimitError("provider_call_limit");
@@ -342,11 +363,16 @@ async function tutor(state: typeof State.State, config?: unknown) {
       }
       run.invocationCount++;
       try {
-        const response = await aiRequestQueues.run(queueProvider, (signal) => runnable.invoke(input, { signal }), { signal: requestSignal });
+        const response = await aiRequestQueues.run(queueProvider, (signal) => runnable.invoke(input, { signal, ...(tutorMode !== "direct" ? { tags: ["langsmith:nostream", "nostream"] } : {}) }), { signal: requestSignal });
         recordUsage(run, provider, response);
+        // Binding is not authorization: a provider can still emit an unbound call.
+        // Fail closed before any server execution or client-side canvas proposal.
+        if (tutorMode !== "direct" && response.tool_calls?.length) {
+          return new AIMessage("Let's work through the next step rather than run a solution tool. What have you tried so far?");
+        }
         return response;
       } catch (error) {
-        if (requestSignal?.aborted || classifyModelFailure(error) === "cancelled") throw error;
+        if (localJudge || requestSignal?.aborted || classifyModelFailure(error) === "cancelled") throw error;
         const failure = classifyModelFailure(error);
         if (failure === "context_budget_exceeded") throw error;
         if (error instanceof AIRequestQueueFullError) throw error;
@@ -374,6 +400,28 @@ async function tutor(state: typeof State.State, config?: unknown) {
       }
     }
   };
+  if (guided) {
+    if (greetingOnly(query)) return { activeScope, scopeStart, guidedState: state.guidedState, messages: [new AIMessage("Hi! What would you like to work through together?")] };
+    if (isGuidedReset(query)) return { activeScope, scopeStart: String(state.messages[lastUser]?.id ?? ""), guidedState: guided.state, messages: [new AIMessage("What new problem or claim would you like to investigate?")] };
+    const outcome = await runGuidedTurn({
+      stage: guided.stage, state: guided.state,
+      evidence: budgeted.evidenceJson, canvas: budgeted.canvasJson,
+      history: budgeted.conversation.filter((m) => ["human", "ai"].includes(m?._getType?.() ?? m?.type)).map((m) => ({ role: m?._getType?.() ?? m?.type, text: messageText(m.content) })),
+      maxCalls: providerSettings.maxProviderCalls,
+      call: async (instruction, payload) => messageText((await invoke([new SystemMessage(instruction), new HumanMessage(payload)], true)).content),
+      judgeCall: async (instruction, payload) => messageText((await invoke([new SystemMessage(instruction), new HumanMessage(payload)], true, true)).content),
+    });
+    const candidates = evidence?.status === "evidence" && !budgeted.courseEvidenceDropped ? evidence.results : [];
+    const studentResponse = presentTutorResponse(outcome.text, candidates, { linkMentionedSource: false, redactCanvasIds: true });
+    if (shouldAttachEvidenceContract(false, false, retrievalRequested, candidates.length)) {
+      studentResponse.evidence = buildTutorEvidenceContract({ evidence, dropped: Boolean(budgeted.courseEvidenceDropped), sourceRefs: candidates.map(c => c.sourceRef) });
+    }
+    recordTutorOutcome(run, [], outcome.admitted ? "guided_admitted" : "guided_fallback", budgeted);
+    return { activeScope, scopeStart, guidedState: guided.state, messages: [new AIMessage({
+      content: renderTutorResponse(studentResponse),
+      response_metadata: { studyai: { guided: { mode: guided.state.mode, stage: outcome.stage, hintLevel: guided.state.hintLevel, admitted: outcome.admitted, attempts: outcome.attempts, rejected: outcome.rejected, move: outcome.move }, retrieval: { evidence: studentResponse.evidence ?? null, citedSourceRefs: studentResponse.citations.map(c => c.sourceRef), rejectedCitationCount: studentResponse.rejectedCitationCount } } },
+    })] };
+  }
   let response: AIMessage;
   let executedToolCalls = 0;
   const toolCallBudget = maxToolCallsPerTurn(process.env);
@@ -481,9 +529,9 @@ async function tutor(state: typeof State.State, config?: unknown) {
     const calls = (message as AIMessage).tool_calls;
     return Array.isArray(calls) && calls.some((call) => canvasActionToolNames.includes(call.name));
   });
-  if (!canvasToolProposed && !priorCanvasProposal && (quickdrawActions || quickdrawRead || canvasTool || canvasObjectCreate || moleculeTool) && requestsCanvasAction(query)) return { activeScope, scopeStart, messages: [new AIMessage("I did not receive a structured canvas tool call, so the canvas was not changed. This model may not support tool calling; try a model with tool-calling support.")] };
+  if (tutorMode === "direct" && !canvasToolProposed && !priorCanvasProposal && (quickdrawActions || quickdrawRead || canvasTool || canvasObjectCreate || moleculeTool) && requestsCanvasAction(query)) return { activeScope, scopeStart, messages: [new AIMessage("I did not receive a structured canvas tool call, so the canvas was not changed. This model may not support tool calling; try a model with tool-calling support.")] };
   const wantsCitation = /\b(?:cite|citation|source|reference)\b/i.test(query);
-  const studentResponse: TutorStudentResponse = isExactOutputRequest(query)
+  const studentResponse: TutorStudentResponse = exactOutput
     ? { answer: body, citations: [], rejectedCitationCount: 0 }
     : presentTutorResponse(body, [...candidateByRef.values()], {
       linkMentionedSource: wantsCitation,
@@ -493,13 +541,13 @@ async function tutor(state: typeof State.State, config?: unknown) {
   // When the student explicitly asks for a citation and exactly one retrieved
   // source exists, never leave the answer uncited just because the model did
   // not emit a link. The link is built entirely from server-validated evidence.
-  if (wantsCitation && !isExactOutputRequest(query) && studentResponse.citations.length === 0 && candidateByRef.size > 0) {
+  if (wantsCitation && !exactOutput && studentResponse.citations.length === 0 && candidateByRef.size > 0) {
     const candidate = [...candidateByRef.values()][0];
     const location = candidate.unitType === "page" ? ` · page ${candidate.unitNumber}` : candidate.unitType === "slide" ? ` · slide ${candidate.unitNumber}` : " · document text";
     studentResponse.answer = `${studentResponse.answer.trimEnd()}\n\n[${candidate.filename}${location}](#studyai-citation=${encodeURIComponent(candidate.sourceRef)})`;
     studentResponse.citations = [{ sourceRef: candidate.sourceRef, filename: candidate.filename, unitType: candidate.unitType, unitNumber: candidate.unitNumber }];
   }
-  if (shouldAttachEvidenceContract(isExactOutputRequest(query), greetingOnly(query), retrievalRequested, candidateByRef.size)) {
+  if (shouldAttachEvidenceContract(exactOutput, greetingOnly(query), retrievalRequested, candidateByRef.size)) {
     studentResponse.evidence = buildTutorEvidenceContract({
       evidence,
       dropped: Boolean(budgeted.courseEvidenceDropped),
@@ -525,7 +573,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
     },
   };
   recordTutorOutcome(run, response.tool_calls?.map((call) => call.name) ?? [], "answered", budgeted);
-  return { activeScope, scopeStart, messages: [new AIMessage({ id: response.id, content: renderTutorResponse(studentResponse), response_metadata: responseMetadata })] };
+  return { activeScope, scopeStart, guidedState: null, messages: [new AIMessage({ id: response.id, content: renderTutorResponse(studentResponse), response_metadata: responseMetadata })] };
 }
 
 type ModelFailure = "model_unavailable" | "tool_call_unsupported" | "tool_call_invalid" | "request_timeout" | "cancelled" | "provider_failure" | "queue_full" | "context_budget_exceeded";

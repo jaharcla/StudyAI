@@ -1,0 +1,38 @@
+name: Socratic MathDial CPU training smoke
+on:
+  push:
+    branches: ["feat/socratic-tutor-mode-dec08"]
+    paths: [".github/workflows/socratic-train.yml", "scripts/train-socratic.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: socratic-train-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HF_HUB_DISABLE_XET: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      TOKENIZERS_PARALLELISM: "false"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install pinned CPU training dependencies
+        run: |
+          python3 -m venv /tmp/socratic-venv
+          /tmp/socratic-venv/bin/pip install --no-cache-dir torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          /tmp/socratic-venv/bin/pip install --no-cache-dir transformers==4.51.3 peft==0.15.2
+      - name: Train LoRA and measure held-out loss
+        run: |
+          /tmp/socratic-venv/bin/python scripts/train-socratic.py --steps 64 --train-limit 128 --eval-limit 24 --preference-steps 12 --output socratic-adapter
+          cat socratic-adapter/experiment.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Save experimental adapter and report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: socratic-mathdial-lora-dpo-experiment
+          path: socratic-adapter/
+          retention-days: 7

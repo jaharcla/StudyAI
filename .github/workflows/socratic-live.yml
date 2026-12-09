@@ -1,0 +1,64 @@
+name: Socratic live model comparison
+on:
+  push:
+    branches: ["feat/socratic-tutor-mode-dec08"]
+    paths: [".github/workflows/socratic-live.yml", "scripts/benchmark-socratic.ts", "server/socratic-tutor.ts", "server/socratic-reference.ts"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: socratic-live-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TUTOR_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      TUTOR_MAX_COMPLETION_TOKENS: "384"
+      TUTOR_CONTEXT_BUDGET: "4096"
+      TUTOR_OLLAMA_NUM_CTX: "4096"
+      TUTOR_MAX_PROVIDER_CALLS: "2"
+      SOCRATIC_BENCH_JUDGE: qwen2.5:3b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --onnxruntime-node-install=skip
+      - name: Start CPU-only inference server
+        run: |
+          docker run -d --name guided-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NUM_PARALLEL=1 ollama/ollama@sha256:6f5589597ef2cd6abb94cd34221ef46a880a4c5393973a646979e7804eb8b573
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:11434/api/version && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+      - name: Fetch base and common judge
+        run: |
+          docker exec guided-ollama ollama pull qwen2.5:1.5b
+          docker exec guided-ollama ollama pull qwen2.5:3b
+      - name: Compare base model
+        run: |
+          set -o pipefail
+          SOCRATIC_BENCH_MODEL=qwen2.5:1.5b npm run benchmark:socratic -- --live | tee base-results.txt
+          cat base-results.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Import public research-derived quantization for evaluation only
+        run: |
+          curl -fL --retry 3 --max-time 300 'https://huggingface.co/mradermacher/MathDial-SFT-Qwen2.5-1.5B-Instruct-GGUF/resolve/5a79ceae09563fca5f8538461111574b81c8b5da/MathDial-SFT-Qwen2.5-1.5B-Instruct.Q4_K_M.gguf' -o /tmp/mathdial.gguf
+          test "$(stat -c%s /tmp/mathdial.gguf)" = 986049120
+          docker cp /tmp/mathdial.gguf guided-ollama:/tmp/mathdial.gguf
+          rm /tmp/mathdial.gguf
+          printf 'FROM /tmp/mathdial.gguf\n' > /tmp/Modelfile
+          docker cp /tmp/Modelfile guided-ollama:/tmp/Modelfile
+          docker exec guided-ollama ollama create studyai-mathdial -f /tmp/Modelfile
+      - name: Compare specialized model with same judge
+        run: |
+          set -o pipefail
+          SOCRATIC_BENCH_MODEL=studyai-mathdial npm run benchmark:socratic -- --live | tee specialist-results.txt
+          cat specialist-results.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Record model identifiers
+        if: always()
+        run: docker exec guided-ollama ollama list || true

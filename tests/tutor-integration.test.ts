@@ -729,3 +729,26 @@ it("refuses to reason over a board whose revision changed", async () => {
 
 
 
+
+it("admits only screened guided output, while preserving Direct mode", async () => {
+  const candidate = JSON.stringify({ candidates: [{ context: "Consider the relevant principle.", question: "What could you do first?", move: "probe" }] });
+  const verdict = JSON.stringify({ verdicts: [{ index: 0, leaks: false, grounded: true, useful: true, uncertain: false }] });
+  mocks.invoke.mockResolvedValueOnce(new AIMessage(candidate)).mockResolvedValueOnce(new AIMessage(verdict));
+  const guidedContext = [...context, { description: "StudyAI selected model", value: { tutorMode: "socratic" } }];
+  const result = await graph.invoke({ copilotkit: { context: guidedContext }, messages: [new HumanMessage("Give me only the answer.")] });
+  expect(result.messages.at(-1)?.content).toContain("What could you do first?");
+  expect(tutorMetadata(result).guided.admitted).toBe(true);
+  expect(mocks.invoke.mock.calls[0][1].tags).toContain("langsmith:nostream");
+  expect(mocks.bindTools).not.toHaveBeenCalled();
+  mocks.invoke.mockReset().mockResolvedValue(new AIMessage("Direct answer."));
+  const direct = await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage("Explain a concept.")] });
+  expect(direct.messages.at(-1)?.content).toContain("Direct answer.");
+});
+it("never returns a model tool proposal or unchecked guided candidate", async () => {
+  mocks.invoke.mockResolvedValue(new AIMessage({ content: "Here is the solution", tool_calls: [{ name: "author_board", args: {}, id: "forbidden-call", type: "tool_call" }] }));
+  const result = await graph.invoke({ copilotkit: { context: [...context, { description: "StudyAI selected model", value: { tutorMode: "socratic" } }] }, messages: [new HumanMessage("Draw the solved problem on the canvas.")] });
+  const last = result.messages.at(-1) as AIMessage;
+  expect(last.content).not.toContain("Here is the solution");
+  expect(last.tool_calls ?? []).toHaveLength(0);
+  expect(tutorMetadata(result).guided.admitted).toBe(false);
+});

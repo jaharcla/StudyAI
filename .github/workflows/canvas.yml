@@ -38,7 +38,7 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: npm ci --onnxruntime-node-install=skip
 
       # Root tests import hosted/src modules, which need hosted's own pinned deps.
       - name: Install hosted Worker deps

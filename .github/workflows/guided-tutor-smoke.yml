@@ -1,0 +1,27 @@
+name: guided tutor browser smoke
+on:
+  push:
+    branches: ["feat/socratic-tutor-mode-dec08"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: guided-tutor-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      TUTOR_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --onnxruntime-node-install=skip
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/tutor-mode.spec.ts --retries=0
