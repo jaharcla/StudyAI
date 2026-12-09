@@ -347,6 +347,11 @@ async function tutor(state: typeof State.State, config?: unknown) {
       try {
         const response = await aiRequestQueues.run(queueProvider, (signal) => runnable.invoke(input, { signal }), { signal: requestSignal });
         recordUsage(run, provider, response);
+        // Binding is not authorization: a provider can still emit an unbound call.
+        // Fail closed before any server execution or client-side canvas proposal.
+        if (tutorMode === "socratic" && response.tool_calls?.some((call) => !tutorModeAllowsTool(tutorMode, call.name))) {
+          return new AIMessage("Let's work through the next step rather than run a solution tool. What have you tried so far?");
+        }
         return response;
       } catch (error) {
         if (requestSignal?.aborted || classifyModelFailure(error) === "cancelled") throw error;

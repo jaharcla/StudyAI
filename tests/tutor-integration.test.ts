@@ -745,3 +745,15 @@ it("selects Socratic guidance through UI context without changing the default po
   await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage("Explain a concept.")] });
   expect(String(mocks.invoke.mock.calls[0][0][0].content)).not.toContain("ACTIVE SOCRATIC TUTOR MODE");
 });
+
+it("rejects an unbound answer-producing call returned by the Socratic model", async () => {
+  mocks.invoke.mockResolvedValue(new AIMessage({ content: "Here is the solution", tool_calls: [{ name: "author_board", args: {}, id: "forbidden-call", type: "tool_call" }] }));
+  const result = await graph.invoke({
+    copilotkit: { context: [...context, { description: "StudyAI selected model", value: { tutorMode: "socratic" } }] },
+    messages: [new HumanMessage("Draw the solved problem on the canvas.")],
+  });
+  const last = result.messages.at(-1) as AIMessage;
+  expect(last.content).toContain("What have you tried");
+  expect(last.tool_calls ?? []).toHaveLength(0);
+  expect(last.content).not.toContain("Here is the solution");
+});
