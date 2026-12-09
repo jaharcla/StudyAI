@@ -8,6 +8,8 @@ state_dir="${STUDYAI_TAILSCALE_STATE_DIR:-$workspace_root/.codespace/tailscale}"
 state_file="$state_dir/tailscaled.state"
 socket=/var/run/tailscale/tailscaled.sock
 
+bash "$script_dir/install-codespace-tailscale.sh"
+
 command -v tailscale >/dev/null 2>&1 || { echo "Tailscale CLI is not installed." >&2; exit 1; }
 sudo -n true 2>/dev/null || { echo "Passwordless sudo is required to configure tailscaled." >&2; exit 1; }
 sudo -n install -d -m 700 -o root -g root "$state_dir"

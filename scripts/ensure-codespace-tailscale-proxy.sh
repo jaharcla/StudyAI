@@ -11,6 +11,8 @@ state_dir="${STUDYAI_TAILSCALE_STATE_DIR:-$workspace_root/.codespace/tailscale}"
 state_file="$state_dir/tailscaled.state"
 legacy_state_file=/var/lib/tailscale/tailscaled.state
 socket=/var/run/tailscale/tailscaled.sock
+
+bash "$script_dir/install-codespace-tailscale.sh"
 if ! command -v ss >/dev/null 2>&1 || ! command -v flock >/dev/null 2>&1; then
   echo "StudyAI Tailscale proxy: ss and flock are required." >&2
   exit 1
