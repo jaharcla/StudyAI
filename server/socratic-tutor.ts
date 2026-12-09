@@ -56,7 +56,7 @@ function parseCandidates(raw: string): Candidate[] {
     // Preserve the ENTIRE utterance for both guards; never extract a safe-looking
     // question from a response that also disclosed an answer.
     const text = raw.trim();
-    if (value || !text || text.length > 400 || !text.endsWith("?") || text.split("?").length !== 2 || /[{}\[\]\x60]/.test(text)) return [];
+    if (value || !text || text.length > 400 || !text.endsWith("?") || text.split("?").length !== 2 || ["{", "}", "[", "]", String.fromCharCode(96)].some(char => text.includes(char))) return [];
     return [{ context: "", question: text, move: "probe" }];
   }
   return value.candidates.slice(0, 2).flatMap((item): Candidate[] => {
