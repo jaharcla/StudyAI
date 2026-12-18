@@ -9,6 +9,11 @@
 
 These rules apply to all StudyAI agents, research, implementations, and future phases.
 
+# Provider policy (binding)
+
+- **Never make Groq API calls on StudyAI.** No Groq keys, no Groq provider in any chain, no Groq inference or OCR — this is an explicit project decision. Use OpenCode Go (image-capable), OpenRouter, Gemini, local Ollama (GLM OCR where available), or other configured non-Groq providers.
+- Keep this policy in `.env.example`, runtime defaults, and provider chains; do not reintroduce Groq via docs, scripts, or fallback paths.
+
 # Durable verification rules
 
 - UI-visible features need a browser-level test (Playwright) asserting the actual DOM result. Unit tests on helper functions do not prove rendering.

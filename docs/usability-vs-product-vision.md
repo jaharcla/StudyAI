@@ -123,14 +123,14 @@ Heuristic evaluation (Nielsen's ten heuristics, named in words), cognitive walkt
 
 **Vision role.** One place to organize the entire learning workflow, without switching apps (`docs/VISION.md:13-15`).
 
-**What exists.** Local-first courses, lessons, notes and documents in SQLite; a course tree in the sidebar with add-course and add-lesson actions; lesson-header and view switching (`src/App.tsx:355-379`). Everything downstream is scoped to the selected course and lesson.
+**What exists.** Courses, lessons, notes and documents kept in local SQLite; a course tree in the sidebar with add-course and add-lesson actions; lesson-header and view switching (`src/App.tsx:355-379`). Everything downstream is scoped to the selected course and lesson.
 
 **Connects well.** Course/lesson is the backbone for canvas boards, document retrieval, Studio grounding, question sources, progress and recommendations-by-mastery.
 
 **Disconnected or missing.**
 - No course export/import or portable package; data lives in one local database (`docs/ARCHITECTURE.md:12`).
 - No cross-course concept linking, despite a concept table existing in the learning subsystem.
-- No multi-user auth by design (`docs/ARCHITECTURE.md:26`) — acceptable for BYOK/local-first, but it bounds the vision's "central environment" to one machine.
+- No multi-user auth by design (`docs/ARCHITECTURE.md:26`) — acceptable for a single-user, BYOK app, but it bounds the vision's "central environment" to one machine.
 
 **Concrete usability gaps.**
 

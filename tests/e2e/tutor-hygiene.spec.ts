@@ -8,7 +8,7 @@ test("tutor answers hide reasoning, ship one citation grammar and no placeholder
   const { course } = await createCourseWithLesson(request, `Tutor hygiene ${Date.now()}`, "Quantum theory");
   await page.goto("/");
   await selectCourseOnPage(page, course.title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
 
   const marker = `HYGIENE-${Date.now()}`;
   const input = page.locator(".di-file-input");

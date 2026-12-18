@@ -374,6 +374,13 @@
 .studio-term dd { margin: 0; color: var(--st-body); }
 .studio-term .studio-citations { grid-column: 2; margin-top: 6px; }
 
+/* Source-first infographic cards are a real, provider-free path when a lesson has no validated figure. */
+.studio-infographic-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.studio-infographic-evidence-card { min-width: 0; padding: 20px; border: 1px solid var(--st-line); border-radius: 14px; background: var(--st-surface); box-shadow: var(--st-shadow); }
+.studio-infographic-evidence-card h4 { margin: 0 0 12px; color: var(--st-accent-ink); font: 600 16px/1.35 Georgia, serif; }
+.studio-infographic-evidence-card p { margin: 0 0 16px; color: var(--st-body); font-size: 13px; line-height: 1.7; }
+.studio-infographic-evidence-card .studio-cite { min-height: 36px; }
+
 /* Infographic — deterministic figure, caption, credit and grounded values. */
 .studio-infographic { max-width: 900px; margin: 0 auto; padding-bottom: 40px; }
 .studio-figure {
@@ -429,6 +436,9 @@
 .studio-map-node-mastery.weak b { color: var(--st-error); }
 .studio-map-node-mastery.strong { background: var(--st-success-wash); color: var(--st-success); }
 .studio-map-node-mastery.strong b { color: var(--st-success); }
+/* The React Flow dotted background is decorative and must never eat node clicks. */
+.react-flow__background { pointer-events: none; }
+
 .studio-map-practice { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-top: 8px; padding: 5px 9px; border: 1px solid var(--st-accent); border-radius: 7px; background: var(--st-accent-wash); color: var(--st-accent-ink); font-size: 10px; font-weight: 600; cursor: pointer; }
 .studio-map-practice:hover { background: var(--st-accent); color: var(--st-surface); }
 .studio-map-practice:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 2px; }

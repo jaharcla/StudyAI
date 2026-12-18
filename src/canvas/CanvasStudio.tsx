@@ -221,7 +221,10 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
   const [selectedShapeIds, setSelectedShapeIds] = useState<string[]>([]);
   const [canvasAnalysis, setCanvasAnalysis] = useState<CanvasAnalysisResult>();
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisStage, setAnalysisStage] = useState("");
   const [checkBusy, setCheckBusy] = useState(false);
+  const [showcaseDismissed, setShowcaseDismissed] = useState(false);
+  const [toolOpenShowcase, setToolOpenShowcase] = useState(false);
   const [analysisTelemetry, setAnalysisTelemetry] = useState<AnalysisTelemetry>();
   const [allowImageEgress, setAllowImageEgress] = useState(() => { try { return localStorage.getItem("studyai.canvas.imageEgress") !== "off"; } catch { return true; } });
   const [proposalBusy, setProposalBusy] = useState(false);
@@ -578,12 +581,15 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     setCanvasAnalysis(undefined);
     setAnalysisTelemetry(undefined);
     setAnalysisBusy(true);
+    setAnalysisStage("Saving the board…");
     try {
       if (!await saveNow()) throw new Error("Save the active board before analysis.");
       const persisted = await readAuthoritativeBoard(board);
       if (stableJson(persisted.document) !== stableJson(requestDocument)) throw new Error("The board changed while saving. Analyze again.");
+      setAnalysisStage("Capturing your drawing…");
       const regions = await captureQuickdrawOCRRegions(editor, selectedIds, documentRef.current.objects);
       if (sequence !== loadSequence.current || boardRef.current?.id !== board.id || stableJson(currentDocument()) !== stableJson(requestDocument)) throw new Error("The board changed during analysis setup. Try again.");
+      setAnalysisStage("Reading and interpreting the board…");
       const response = await fetch(`${API}/canvases/${encodeURIComponent(board.id)}/analysis?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lessonId)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -600,8 +606,9 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     } catch (error) {
       setCanvasAnalysis(undefined);
       setAnalysisTelemetry(undefined);
+      setAnalysisStage("");
       onStatus(error instanceof Error ? error.message : "Canvas analysis failed");
-    } finally { setAnalysisBusy(false); }
+    } finally { setAnalysisBusy(false); setAnalysisStage(""); }
   }, [allowImageEgress, analysisBusy, courseId, currentDocument, lessonId, loading, onStatus, proposalBusy, readAuthoritativeBoard, saveNow, selectedId, selectedShapeIds]);
 
   // An explicit, student-triggered check. No drawing edit changes mastery by itself;
@@ -1018,6 +1025,28 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
     scheduleSave(boardRef.current, { ...currentDocument(), objects });
     refreshHistory();
   }, [currentDocument, pauseExample, refreshHistory, scheduleSave]);
+  const runShowcase = useCallback(async () => {
+    const board = boardRef.current;
+    if (!board || loading || checkBusy || proposalBusy) return;
+    // Deliberately wrong normal force: horizontal on a horizontal surface. The
+    // deterministic checker will flag "Normal force direction" on this board.
+    const example: ScientificObject = {
+      id: newId("force"), kind: "force", x: 420, y: 420, width: 10, height: 84,
+      components: [80, 0, 0], units: "N", label: "F_N",
+      pointOfApplication: { x: 420, y: 420 },
+      geometry: { tail: { x: 420, y: 420 }, tip: { x: 500, y: 420 }, unitsPerCanvasUnit: 1 },
+    };
+    // Append the sample — never replace the student's existing objects.
+    replaceObjects([...currentDocument().objects, example]);
+    setShowcaseDismissed(true);
+    setToolOpenShowcase(false);
+    onStatus("Placed a sample force. Checking it now…");
+    // Persist explicitly before checking: the schema requires a positive saved
+    // revision, and a fixed timeout races the editor's debounced autosave.
+    if (!await saveNow()) { onStatus("Save the board before checking the diagram."); return; }
+    await checkDiagram();
+  }, [checkBusy, checkDiagram, loading, onStatus, proposalBusy, replaceObjects, saveNow]);
+
 
   const updateObject = useCallback((id: string, update: Partial<ScientificObject>, trackHistory = true) => {
     const next = documentRef.current.objects.map((object) => object.id === id ? { ...object, ...update } as ScientificObject : object);
@@ -1207,6 +1236,7 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
       <button type="button" className="icon-button" aria-label="Dismiss save status" onClick={() => setSaveNotice("")}><X size={14} /></button>
     </div>}
     {canvasAnalysis && <CanvasAnalysisTutorContext analysis={canvasAnalysis} />}
+    {analysisStage && <div className="canvas-analysis-progress" role="status" aria-live="polite" data-testid="canvas-analysis-progress"><span className="analysis-spinner" aria-hidden="true" />{analysisStage}</div>}
     {proposal && <section className="canvas-proposal" role="region" aria-label="Tutor canvas proposal"><strong>Review board edit</strong><p data-testid="tutor-proposal-summary">Change to {objectName(proposal.before)}: {readableChangeFields(proposal.before, proposal.after)}.{objectName(proposal.after) !== objectName(proposal.before) ? ` Name: ${objectName(proposal.after)}.` : ""} {proposal.reason}</p><button className="button-primary" disabled={proposalBusy} onClick={() => void applyTutorProposal()}>{proposalBusy ? "Saving approved edit…" : "Apply tutor edit"}</button><button className="button-soft" disabled={proposalBusy} onClick={() => setProposal(undefined)}>Dismiss proposal</button></section>}
     {shapeProposal && <section className="canvas-proposal" role="region" aria-label="QuickDraw AI proposal"><strong>Review canvas proposal</strong><p data-testid="tutor-proposal-summary">{shapeProposal.description}</p><p>{shapeProposal.actions.length} board change{shapeProposal.actions.length === 1 ? "" : "s"} proposed. Nothing changes until you apply it.</p><button className="button-primary" disabled={proposalBusy} onClick={() => {
       if (shapeProposal.requiresConfirmation && !window.confirm("This proposal includes deletion or a large batch. Apply it to this board?")) return;
@@ -1384,8 +1414,14 @@ const [registeredCards, setRegisteredCards] = useState<string[]>([]);
         {proposalBusy && <div role="status" aria-live="polite" style={{ position: "absolute", inset: 0, zIndex: 20, cursor: "wait" }}>Saving approved canvas change…</div>}
       </div>
       {!loading && document.objects.length === 0 && !exampleState && <div className="canvas-empty-state" data-testid="canvas-empty-state">
-        <span>START HERE</span><p>Draw on the board or add a scientific object.</p>
-        <button type="button" className="button-soft" aria-label="Browse canvas tools" onClick={() => setToolOpen(true)}>Browse canvas tools</button>
+        <span>START HERE</span><p>Your PDF is under Lecture. Draw here to work through it, then ask the tutor on the right.</p>
+        <button type="button" className="button-soft" aria-label="Browse canvas tools" onClick={() => { setToolOpen(true); if (!showcaseDismissed) setToolOpenShowcase(true); }}>Browse canvas tools</button>
+      </div>}
+      {!showcaseDismissed && !loading && activeBoard && <div className="canvas-showcase" data-testid="canvas-showcase">
+        <strong>StudyAI can spot a mistake in your drawing.</strong>
+        <span>Add a deliberately wrong force to this board, then watch the checker turn it into practice.</span>
+        <button type="button" className="button-primary" data-testid="showcase-check" disabled={checkBusy || proposalBusy} onClick={() => void runShowcase()}>Show me in one click</button>
+        <button type="button" className="icon-button" aria-label="Dismiss tip" data-testid="showcase-dismiss" onClick={() => setShowcaseDismissed(true)}><X size={14} /></button>
       </div>}
     </div>
     {selectedObject && <ObjectEditor object={selectedObject} objects={document.objects} onChange={(next) => updateObject(selectedObject.id, next)} onClose={() => setEditingId(undefined)} onOpenNote={onOpenNote} onCreateLinkedGraph={() => createLinkedGraph(selectedObject.id)} onRegisterCard={async (front, back, conceptId) => {

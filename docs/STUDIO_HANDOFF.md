@@ -17,7 +17,7 @@ Competitor benchmark (NotebookLM, now Gemini Notebook): official Google help pag
 `notebook.google` and a secondary DigitalOcean 2026 overview. Its Studio panel generates mind maps,
 study guides/reports, data tables, slide decks, infographics, audio/video overviews, flashcards and
 quizzes from multi-format sources, with inline citations. StudyAI had none of these, but has a
-scientific canvas, BKT + FSRS mastery, FTS5 citations and local-first data that NotebookLM lacks.
+scientific canvas, BKT + FSRS mastery, FTS5 citations and on-machine course data that NotebookLM lacks.
 
 `src/lab/*.tsx` turned out to be explicitly throwaway design prototypes (`src/lab/data.ts:1-2`);
 the real new UI is the immersive `src/App.tsx` + `src/schemes/immersive-real.css`.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createScienceTools } from "../server/science-tools";
 
 describe("deterministic tutor science tools", () => {
@@ -15,6 +16,14 @@ describe("deterministic tutor science tools", () => {
   it("calculates formal charge and vector magnitude", async () => {
     expect(JSON.parse(String(await invoke("calculate_formal_charge", { element: "O", nonbondingElectrons: 4, bondOrderSum: 2 })))).toMatchObject({ verified: true, formalCharge: 0 });
     expect(JSON.parse(String(await invoke("calculate_vector", { operation: "magnitude", vectorA: [3, 4, 0] })))).toMatchObject({ verified: true, result: 5 });
+  });
+
+  it("emits vector arguments as a standard object-valued items schema", () => {
+    const vectorTool = createScienceTools().find((item) => item.name === "calculate_vector") as unknown as { schema: z.ZodType };
+    const schema = z.toJSONSchema(vectorTool.schema) as { properties?: { vectorA?: { items?: unknown } } };
+    const items = schema.properties?.vectorA?.items;
+    expect(Array.isArray(items)).toBe(false);
+    expect(items).toMatchObject({ type: "number" });
   });
 
   it("validates a bounded molecular structure without asserting drawing correctness", async () => {

@@ -40,6 +40,34 @@ async function mockStudio(page: Page) {
   return imports;
 }
 
+test("one-click infographic generation renders exact cited course excerpts without a model-shaped artifact", async ({ page }) => {
+  const requests: Array<{ kind: string }> = [];
+  await page.route("**/api/studio/artifacts**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await page.route("**/api/studio/generate", async (route) => {
+    const input = route.request().postDataJSON() as { kind: string };
+    requests.push(input);
+    await route.fulfill({
+      status: 201, contentType: "application/json",
+      body: JSON.stringify(base("infographic", {
+        title: "Key ideas · equilibrium",
+        objective: "A visual summary made from exact passages in your course material. Each card opens its source.",
+        diagram: { title: "Course evidence", forces: [] },
+        evidenceCards: [{ heading: "Lecture notes", text: "At equilibrium the vector sum of all forces is zero.", sourceRef: REF }],
+      })),
+    });
+  });
+  const { course } = await createCourseWithLesson(page.request);
+  await page.goto("/");
+  await selectCourseOnPage(page, course.title);
+  await page.getByTitle("Open StudyAI Studio").click();
+  await page.getByTestId("studio-tab-infographic").click();
+  await expect(page.getByTestId("infographic-evidence-cards")).toBeVisible();
+  await expect(page.getByText("At equilibrium the vector sum of all forces is zero.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open source/ })).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ kind: "infographic" });
+});
+
 test("Studio shows a plain reason and keeps retry available when the model returns no JSON", async ({ page }) => {
   await page.route("**/api/studio/artifacts**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   let attempts = 0;
@@ -148,4 +176,35 @@ test("Studio offers a one-click route and a guided direction route", async ({ pa
 
   await page.getByText("Prompt used").click();
   await expect(page.getByTestId("artifact-prompt")).toContainText("Explain it like I'm new to physics");
+});
+
+test("React Flow still selects, drags and zooms with a decorative background", async ({ page }) => {
+  await mockStudio(page);
+  const { course } = await createCourseWithLesson(page.request);
+  await page.goto("/");
+  await selectCourseOnPage(page, course.title);
+  await page.getByTitle("Open StudyAI Studio").click();
+  await page.getByTestId("studio-tab-mind-map").click();
+  await expect(page.getByTestId("mind-map")).toBeVisible();
+
+  const background = page.locator(".react-flow__background");
+  expect(await background.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe("none");
+
+  const node = page.locator(".react-flow__node").filter({ hasText: "Equilibrium" }).first();
+  await node.click();
+  await expect(page.locator(".studio-map-inspector h4")).toHaveText("Equilibrium");
+
+  // The map is a controlled React Flow graph (nodes without onNodesChange), so a
+  // drag gesture is not a position edit here. Guard that it cannot break selection.
+  const box = (await node.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + 44, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".studio-map-inspector h4")).toHaveText("Equilibrium");
+
+  const viewport = page.locator(".react-flow__viewport");
+  const beforeZoom = await viewport.getAttribute("style");
+  await page.locator(".react-flow__controls-zoomin").click();
+  await expect.poll(() => viewport.getAttribute("style")).not.toBe(beforeZoom);
 });

@@ -187,13 +187,13 @@ body{background:var(--paper)}
 .app-shell > .surface-next-chip{position:fixed;z-index:45;left:var(--space-4);bottom:var(--space-4);display:inline-flex;align-items:center;gap:5px;height:44px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--accent);font:600 12px/1 "DM Sans",sans-serif;box-shadow:var(--shadow);cursor:pointer}
 .app-shell > .surface-next-chip b{font-weight:600}
 /* A study return is a navigation affordance, not a hidden surface tool. */
-.app-shell > .study-return-chip{bottom:calc(var(--space-4) + 44px);gap:8px}
+.app-shell > .study-return-chip{position:fixed;z-index:45;left:var(--space-4);bottom:calc(var(--space-4) + 44px);display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 var(--space-3);border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--accent);font:600 12px/1 "DM Sans",sans-serif;box-shadow:var(--shadow);cursor:pointer}
 /* The object editor is a modal; it must paint above the fixed tutor panel. */
 .app-shell .canvas-editor-shade{z-index:60}
 /* The Today strip is a workspace sibling; keep its actions clear of the tutor panel. */
 .app-shell.tutor-open .daily-strip{margin-right:calc(var(--tutor-width,340px) + var(--space-4))}
 /* Navigation stays visible and de-emphasised in the empty-workspace intake. */
-.app-shell.one-drop-shell > .one-drop-nav{position:absolute;z-index:40;top:0;right:0;display:flex;gap:var(--space-1);padding:var(--space-3)}
+.app-shell.one-drop-shell .one-drop-nav{position:absolute;z-index:40;top:0;right:0;display:flex;gap:var(--space-1);padding:var(--space-3)}
 /* The next-surface chip must not sit on top of the open canvas tool palette.
    The palette owns an explicit workspace state instead of a :has() descendant guess. */
 .app-shell.palette-open > .surface-next-chip,.app-shell.palette-open > .study-return-chip{display:none}
@@ -247,9 +247,24 @@ body{background:var(--paper)}
 /* Canvas save feedback: the legacy top-bar .saved channel is hidden in this
    scheme, so conflict/save state must surface where the student is working. */
 .app-shell .canvas-studio{position:relative}
-.app-shell .canvas-save-notice{position:absolute;z-index:40;top:var(--space-2);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:min(680px,calc(100% - 2 * var(--space-4)));padding:var(--space-2) var(--space-3);border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);font:500 12px/1.45 "DM Sans",system-ui,sans-serif}
+.app-shell .canvas-save-notice{position:absolute;z-index:40;bottom:var(--space-3);top:auto;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:min(680px,calc(100% - 2 * var(--space-4)));padding:var(--space-2) var(--space-3);border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);font:500 12px/1.45 "DM Sans",system-ui,sans-serif}
 .app-shell .canvas-save-notice span{flex:1;min-width:0}
 .app-shell .canvas-save-notice .button-primary,.app-shell .canvas-save-notice .button-soft{flex:none;height:34px;padding:0 var(--space-3);border-radius:8px;font-size:11px}
 .app-shell .canvas-save-notice .button-primary{background:#9a3f3f;border-color:#9a3f3f;color:#fff}
 .app-shell .canvas-save-notice .icon-button{flex:none;width:28px;height:28px}
 .app-shell.dark .canvas-save-notice .button-primary{background:#d98b7d;border-color:#d98b7d;color:#1c1a17}
+
+/* Deep analysis can take 15s+: show which stage is running so the student
+   does not click again or assume the deliberate Analyze action failed. */
+.app-shell .canvas-analysis-progress{position:absolute;z-index:41;bottom:var(--space-3);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:calc(100% - 2 * var(--space-4));padding:var(--space-2) var(--space-3);border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);font:500 12px/1.45 "DM Sans",system-ui,sans-serif}
+.app-shell .canvas-analysis-progress .analysis-spinner{width:13px;height:13px;flex:none;border:2px solid var(--rule);border-top-color:var(--accent);border-radius:50%;animation:analysis-spin .8s linear infinite}
+@keyframes analysis-spin{to{transform:rotate(360deg)}}
+
+/* Persistent first-run tip: the one differentiator no competitor offers,
+   shown on any board until the student dismisses it. */
+.app-shell .canvas-showcase{position:absolute;z-index:59;top:var(--space-3);bottom:auto;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-3);width:max-content;max-width:min(760px,calc(100% - 2 * var(--space-4)));padding:var(--space-2) var(--space-3);border:1px solid var(--accent);border-radius:10px;background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);font:500 12px/1.45 "DM Sans",system-ui,sans-serif;pointer-events:none}
+.app-shell .canvas-showcase button{pointer-events:auto}
+@media(max-width:760px){.app-shell .canvas-showcase strong{display:none}}
+.app-shell .canvas-showcase strong{color:var(--ink);white-space:nowrap}
+.app-shell .canvas-showcase>span{flex:1;min-width:0}
+.app-shell .canvas-showcase button{flex:none;min-height:32px;padding:0 var(--space-3);border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}

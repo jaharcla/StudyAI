@@ -1,10 +1,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, openActivities, selectCourseOnPage } from "./helpers";
 
 async function openActivityLibrary(page: Page, courseTitle: string) {
   await page.goto("/");
   await selectCourseOnPage(page, courseTitle);
-  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  await openActivities(page);
   await expect(page.getByRole("dialog", { name: "Learning activities" })).toBeVisible();
 }
 
@@ -62,7 +62,7 @@ test("force activity edits a model, checks it, records evidence, and resumes", a
   await expect(page.getByText("All tasks complete")).toBeVisible();
 
   await page.getByRole("button", { name: "Close activity", exact: true }).click();
-  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  await openActivities(page);
   await page.getByRole("button", { name: "Resume", exact: true }).first().click();
   await expect(page.getByText("All tasks complete")).toBeVisible();
   const attempts = await request.get(`/api/activities?course=${course.id}&lesson=${lesson.id}`);
@@ -98,7 +98,7 @@ test("graph activity constructs a linked function, checks its interpretation, an
   await expect(page.getByText("The answer matches the linked graph equation.")).toBeVisible();
   await expect(page.getByText("All tasks complete")).toBeVisible();
   await page.getByRole("button", { name: "Close activity", exact: true }).click();
-  await page.getByRole("button", { name: "Activities", exact: true }).click();
+  await openActivities(page);
   await page.getByRole("button", { name: "Resume", exact: true }).first().click();
   await expect(page.getByText("All tasks complete")).toBeVisible();
   const attempts = await request.get(`/api/activities?course=${course.id}&lesson=${lesson.id}`);

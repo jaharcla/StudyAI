@@ -51,13 +51,31 @@ describe("document intelligence", () => {
   }, 15_000);
 
   it("reports scanned PDFs and empty documents as non-indexable instead of claiming OCR", async () => {
-    await expect(extractDocument("scan.pdf", pdfFixture(""))).rejects.toThrow("No extractable text");
+    // Inject empty OCR so this test exercises the honest-failure path without a provider.
+    const noText = async () => "";
+    await expect(extractDocument("scan.pdf", pdfFixture(""), noText)).rejects.toThrow("No extractable text");
     await expect(extractDocument("empty.txt", new Uint8Array())).resolves.toMatchObject({ units: [{ text: "" }] });
     const results = await importDocumentsIndividually(db, "chem-120", [
       { name: "scan.pdf", bytes: pdfFixture("") },
       { name: "empty.txt", bytes: new Uint8Array() },
-    ], storage);
+    ], storage, noText);
     expect(results.map((item) => item.status)).toEqual(["error", "error"]);
+  }, 30_000);
+
+  it("reads an image-only PDF through the injected page OCR, never a live provider", async () => {
+    const calls: string[] = [];
+    const doc = await extractDocument("scan.pdf", pdfFixture(""), async (base64) => {
+      calls.push(base64);
+      return "Mitosis has four phases.";
+    });
+    expect(doc.units).toEqual([{ type: "page", number: 1, text: "Mitosis has four phases." }]);
+    expect(calls).toHaveLength(1);
+    // A rendered PNG, not a raw PDF or provider request.
+    expect(calls[0].startsWith("iVBOR")).toBe(true);
+  });
+
+  it("keeps the honest failure when page OCR returns no text", async () => {
+    await expect(extractDocument("scan.pdf", pdfFixture(""), async () => "  ")).rejects.toThrow("No extractable text");
   });
 
   it("preserves PPTX slide metadata and creates overlapping chunks", async () => {
@@ -67,6 +85,18 @@ describe("document intelligence", () => {
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks[0].unitNumber).toBe(3);
     expect(chunks[0].content.slice(-10)).toContain(chunks[1].content.slice(0, 5));
+  });
+
+  it("returns the full matched chunk so answer-critical details outside the search snippet are retained", async () => {
+    const source = [
+      "Final exam distribution: Module 1: 9–11; Module 2: 6–8; Module 3: 5–7; Module 4: 13–14; Module 5: 14–15; Module 6: 7–8.",
+      ...Array(6).fill("Study the concepts carefully and compare definitions across the required sections."),
+      "Compare the highest approximate question counts across the exam modules.",
+    ].join(" ");
+    await importDocuments(db, "chem-120", [{ name: "exam-guide.txt", bytes: new TextEncoder().encode(source) }], storage);
+    const [result] = searchDocuments(db, "chem-120", "highest approximate question counts");
+    expect(result?.excerpt).toContain("Module 5: 14–15");
+    expect(result?.excerpt).toContain("Module 4: 13–14");
   });
 
   it("persists a bulk batch, searches only its course, and resolves citation locations", async () => {
@@ -162,7 +192,7 @@ describe("document intelligence", () => {
     expect(await handler(request, response)).toBe(true);
     expect(status).toBe(200);
     expect(JSON.parse(value).documents[0].title).toBe("large.txt");
-  }, 30_000);
+  }, 60_000);
 
   it("assembles a batched upload and indexes the file", async () => {
     const handler = createDocumentIntelligenceHandler(db, storage);

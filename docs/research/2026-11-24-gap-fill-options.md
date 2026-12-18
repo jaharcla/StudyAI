@@ -5,14 +5,14 @@ Date: 2026-11-24. Follow-up to `docs/research/2026-11-24-competitor-gap-research
 ## Constraints (binding)
 
 - Course-grounding rule: at least 99.9% of student-facing content traces to retrieved course material. No unlabelled generated claims.
-- Local-first, BYOK. No hosted dependency for core study data. No billing/paywall without explicit approval.
+- On-machine course data, BYOK provider choice. No hosted dependency for core study data. No billing/paywall without explicit approval.
 - Canvas is the primary thinking surface; AI output is a proposal until applied.
 - Deterministic tools (Math.js, KaTeX, formal charge, vector magnitude) stay authoritative; the model proposes, never computes.
 - UI-visible features need a Playwright test asserting the DOM result.
 
 ## Ranking method
 
-Each option scored on: (a) trust value to students, (b) fit with existing architecture, (c) effort, (d) risk of regressions. Options that conflict with local-first, BYOK, or the canvas wedge are excluded.
+Each option scored on: (a) trust value to students, (b) fit with existing architecture, (c) effort, (d) risk of regressions. Options that conflict with on-machine data, BYOK provider choice, or the canvas wedge are excluded.
 
 ## Option A — Uncertainty signals (RECOMMENDED FIRST)
 

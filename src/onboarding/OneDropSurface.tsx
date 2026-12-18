@@ -95,6 +95,13 @@ export function OneDropSurface({ onReady }: { onReady: (context: IntakeContext) 
 
   return (
     <section className="home-surface" aria-label="Course intake" data-testid="one-drop-surface">
+      <nav className="one-drop-nav" aria-label="App destinations">
+        <button type="button" className="daily-quiet" data-testid="surface-next" data-nav-reason="recommendation" data-target="canvas" onClick={() => inputRef.current?.click()}>Next <b>Canvas</b></button>
+        <button type="button" className="daily-quiet" data-testid="open-canvas" aria-label="Open canvas workspace" onClick={() => inputRef.current?.click()}>Canvas</button>
+        <button type="button" className="daily-quiet" data-testid="open-study" data-deemphasised="true" disabled>Study</button>
+        <button type="button" className="daily-quiet" data-testid="open-studio" data-deemphasised="true" disabled>Studio</button>
+        <button type="button" className="daily-quiet" data-testid="open-concept-graph" data-deemphasised="true" disabled>Concepts</button>
+      </nav>
       <div className={"home-dropzone" + (dragging ? " home-dropzone-active" : "")} data-testid="one-drop-zone"
         onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
         onDragOver={(event) => event.preventDefault()}

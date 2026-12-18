@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { artifactBriefSchema, compileArtifactBrief } from "../src/canvas/ai/teaching-scene";
 import { compileExpression } from "../src/canvas/expressions";
 import { applyArtifactBriefProposal, proposeArtifactBrief } from "../src/canvas/tutor";
@@ -35,6 +36,13 @@ const frictionBrief = {
 const aliasedBrief = { ...frictionBrief, placement: { near: "#block", relation: "beside" } as const };
 
 describe("ArtifactBrief schema", () => {
+  it("exports fixed-dimension arrays with object-valued item schemas", () => {
+    type JsonSchema = { type?: string; items?: JsonSchema; properties?: Record<string, JsonSchema> };
+    const jsonSchema = z.toJSONSchema(artifactBriefSchema) as JsonSchema;
+    const items = jsonSchema.properties?.artifact?.properties?.figure?.properties?.forces?.items?.properties?.components?.items;
+    expect(items).toMatchObject({ type: "number" });
+  });
+
   it("accepts a semantic brief and exposes no coordinate field", () => {
     const brief = artifactBriefSchema.parse(frictionBrief);
     expect(brief.artifact.prompt).toContain("forces");

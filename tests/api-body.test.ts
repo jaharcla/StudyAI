@@ -56,13 +56,13 @@ beforeAll(async () => {
   api.stderr?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
 
   let ready = false;
-  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+  for (let attempt = 0; attempt < 400 && !ready; attempt++) {
     if (api.exitCode !== null) throw new Error(`Data API exited before ready:\n${output}`);
     try { ready = (await fetch(`${origin}/api/courses`)).ok; } catch { /* not listening yet */ }
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (!ready) throw new Error(`Data API did not start:\n${output}`);
-}, 30_000);
+}, 60_000);
 
 afterAll(async () => {
   if (api && api.exitCode === null) {

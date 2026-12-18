@@ -5,6 +5,7 @@ import { LearningService } from "../server/learning/service.js";
 import { createLearningHandler } from "../server/learning/http.js";
 import { getCourseProgress } from "../server/progress.js";
 import { getRecommendations } from "../server/recommendations.js";
+import { emptyCanvasDocument } from "../src/canvas/model.js";
 
 const db = new Database(":memory:");
 db.exec(`CREATE TABLE courses(id TEXT PRIMARY KEY,title TEXT,code TEXT,color TEXT);
@@ -13,18 +14,51 @@ CREATE TABLE documents(id TEXT PRIMARY KEY,course_id TEXT,title TEXT,path TEXT);
 CREATE TABLE document_chunks(id INTEGER PRIMARY KEY,document_id TEXT,course_id TEXT,page INTEGER,content TEXT);
 CREATE TABLE di_documents(id TEXT PRIMARY KEY,course_id TEXT,title TEXT);
 CREATE TABLE di_chunks(id INTEGER PRIMARY KEY,document_id TEXT,course_id TEXT,unit_type TEXT,unit_number INTEGER,content TEXT);
+CREATE TABLE canvases(id TEXT PRIMARY KEY,course_id TEXT,lesson_id TEXT,name TEXT,document TEXT,revision INTEGER NOT NULL DEFAULT 0);
 INSERT INTO courses VALUES('c','Course','','#000000'); INSERT INTO lessons VALUES('l','c','Lesson');
 INSERT INTO documents VALUES('d','c','Source','source.txt');
 INSERT INTO document_chunks(document_id,course_id,page,content) VALUES('d','c',2,'A cell contains DNA in its nucleus.');
 INSERT INTO di_documents VALUES('di-d','c','Indexed source');
 INSERT INTO di_chunks(document_id,course_id,unit_type,unit_number,content) VALUES('di-d','c','page',2,'A cell contains DNA in its nucleus.');`);
 const service = new LearningService(db, () => new Date("2026-11-08T17:00:00.000Z"));
-const server = createServer(async (req, res) => { if (!await createLearningHandler(service)(req, res)) { res.writeHead(404); res.end(); } });
+const server = createServer(async (req, res) => { if (!await createLearningHandler(service, "http://127.0.0.1:5173", db)(req, res)) { res.writeHead(404); res.end(); } });
 let origin = "";
 beforeAll(async () => { await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)); const address = server.address(); if (address && typeof address !== "string") origin = `http://127.0.0.1:${address.port}`; });
 afterAll(async () => { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); db.close(); });
 
 describe("learning HTTP contract", () => {
+  it("checks revision zero and records every deterministic issue present on the board", async () => {
+    const document = emptyCanvasDocument();
+    db.prepare("INSERT INTO canvases(id,course_id,lesson_id,name,document,revision) VALUES(?,?,?,?,?,?)")
+      .run("empty-board", "c", "l", "Empty board", JSON.stringify(document), 0);
+    const response = await fetch(`${origin}/api/study/canvas-check`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ courseId: "c", lessonId: "l", boardId: "empty-board", expectedRevision: 0 }),
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const body = await response.json() as { issues: Array<{ code: string; status: string }> };
+    expect(body.issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["missing_gravity", "missing_normal_force"]));
+    expect(db.prepare("SELECT COUNT(*) AS count FROM learning_events WHERE canvas_id=? AND outcome_status='incorrect'").get("empty-board")).toMatchObject({ count: 2 });
+    const correctedDocument = {
+      ...document,
+      objects: [
+        { id: "normal", kind: "force", x: 0, y: 0, width: 10, height: 100, components: [0, 100, 0], units: "N", label: "F_N", geometry: { tail: { x: 0, y: 0 }, tip: { x: 0, y: -100 }, unitsPerCanvasUnit: 1 } },
+        { id: "weight", kind: "force", x: 0, y: 0, width: 10, height: 100, components: [0, -100, 0], units: "N", label: "W", geometry: { tail: { x: 0, y: 0 }, tip: { x: 0, y: 100 }, unitsPerCanvasUnit: 1 } },
+      ],
+    };
+    db.prepare("UPDATE canvases SET document=?,revision=1 WHERE id=?").run(JSON.stringify(correctedDocument), "empty-board");
+    const recovered = await fetch(`${origin}/api/study/canvas-check`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ courseId: "c", lessonId: "l", boardId: "empty-board", expectedRevision: 1 }),
+    });
+    const recovery = await recovered.json() as { status: string; corrections: Array<{ code: string }> };
+    expect(recovery.status).toBe("corrected");
+    expect(recovery.corrections.map((issue) => issue.code)).toEqual(expect.arrayContaining(["missing_gravity", "missing_normal_force"]));
+    expect(db.prepare("SELECT COUNT(*) AS count FROM learning_events WHERE canvas_id=? AND outcome_status='correct'").get("empty-board")).toMatchObject({ count: 2 });
+    db.prepare("DELETE FROM learning_cards WHERE concept_id IN (SELECT concept_id FROM learning_events WHERE canvas_id=?)").run("empty-board");
+    db.prepare("DELETE FROM learning_events WHERE canvas_id=?").run("empty-board");
+  });
+
   it("supports ask, deterministic submission, explicit rating, and durable resume", async () => {
     const create = await fetch(`${origin}/api/study/questions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ courseId: "c", lessonId: "l", concept: "Cell biology", prompt: "Where is DNA located?", choices: [{ id: "a", text: "Nucleus" }, { id: "b", text: "Ribosome" }], correctChoice: "a", explanation: "The source states DNA is in the nucleus.", sourceDocumentId: "di-d", sourcePage: 2, sourceExcerpt: "A cell contains DNA in its nucleus.", reviewed: true }) });
     expect(create.status).toBe(201);

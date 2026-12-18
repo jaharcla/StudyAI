@@ -46,7 +46,7 @@ test("a Tutor canvas citation focuses and highlights the named object", async ({
   await page.reload();
   await selectCourseOnPage(page, course.title);
   await expect(page.locator(".scientific-layer")).toBeVisible();
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await expect(page.locator(".scientific-layer")).toBeHidden();
 
   await clickCanvasCitation(page, "science:cite-molecule");

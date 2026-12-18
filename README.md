@@ -26,7 +26,7 @@ npm run dev
 
 Open <http://127.0.0.1:5183>. Keep API keys in `.env`; never put secrets in `.env.example`.
 
-The default `.env.example` is configured for a cloud provider and needs a `GROQ_API_KEY`. To keep everything on your machine, install Ollama, pull the configured model, and switch the provider settings. See [Configuration](docs/CONFIGURATION.md) for the options.
+The default `.env.example` is configured for an OpenCode Go provider key (an image-capable cloud model). To keep everything on your machine, install Ollama, pull the configured model, and switch the provider settings. Groq is never used. See [Configuration](docs/CONFIGURATION.md) for the options.
 
 ## Privacy
 

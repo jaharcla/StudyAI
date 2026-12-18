@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { pdfFixture } from "../fixtures/document-intelligence.js";
-import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, openCanvasTool, selectCourseOnPage } from "./helpers";
 
 const SHOTS = "test-results/tutor-round2";
 const NO_REASONING = /Thought for|Thinking…|Need search docs|Let me cite|selectedCount|URL_ENCODED_SOURCE_REF|SOURCE_REF/i;
@@ -14,7 +14,7 @@ test("grounded tutor answers hide reasoning and ship real citations", async ({ p
   const { course } = await createCourseWithLesson(request, `Tutor round2 ${Date.now()}`, "Quantum theory");
   await page.goto("/");
   await selectCourseOnPage(page, course.title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
 
   const marker = `ROUND2-${Date.now()}`;
   await page.locator(".di-file-input").setInputFiles({ name: "round2-proof.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdfFixture(`The lecture marker is ${marker}. It appears on page 1.`)) });
@@ -54,7 +54,7 @@ test("a selected scientific object answers without a raw budget error", async ({
   await page.goto("/");
   await selectCourseOnPage(page, course.title);
 
-  await page.getByRole("button", { name: "Equation", exact: true }).click();
+  await openCanvasTool(page, "Equation");
   const board = page.locator(".canvas-board");
   const bounds = (await board.boundingBox())!;
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);

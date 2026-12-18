@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { pdfFixture } from "../fixtures/document-intelligence";
-import { createCourse, createCourseWithLesson, createLesson, drawCarbonDioxide, selectCourseOnPage } from "./helpers";
+import { createCourse, createCourseWithLesson, createLesson, drawCarbonDioxide, openCanvasTool, selectCourseOnPage } from "./helpers";
 
 test("PDF import → index → tutor citation → Lewis edit → save → reload", async ({ page, request }) => {
   test.setTimeout(360_000);
@@ -18,7 +18,7 @@ test("PDF import → index → tutor citation → Lewis edit → save → reload
   await expect(page.getByRole("button", { name: /Choose canvas board: Board 2/ })).toBeVisible();
   await expect(page.locator(".top-actions .saved")).toHaveText("All changes saved");
   await expect(page.locator("[data-scientific-id], .canvas-object")).toHaveCount(0);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await expect(page.locator(".di-file-input")).toHaveCount(1);
   const filename = `bonding-${Date.now()}.pdf`;
   await page.locator(".di-file-input").setInputFiles({ name: filename, mimeType: "application/pdf", buffer: Buffer.from(pdfFixture("The carbon dioxide Lewis structure has two double bonds and four nonbonding electrons on each oxygen. The lecture marker is LEWIS-7042.")) });
@@ -87,7 +87,7 @@ test("PDF import → index → tutor citation → Lewis edit → save → reload
   await expect(page.locator("[data-scientific-id], .canvas-object")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Active lesson" }).selectOption(lesson.id);
   await expect(page.locator("[data-scientific-id], .canvas-object")).toContainText("Tutor reviewed CO2");
-  await page.getByRole("button", { name: "Link a document", exact: true }).click();
+  await openCanvasTool(page, "Link a document");
   await page.locator(".canvas-board").click({ position: { x: 500, y: 270 } });
   await page.locator("[data-scientific-id], .canvas-object").filter({ hasText: filename }).getByRole("button", { name: "Open source", exact: true }).click();
   await expect(page.getByRole("dialog", { name: filename })).toBeVisible();

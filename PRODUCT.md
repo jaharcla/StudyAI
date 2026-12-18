@@ -10,15 +10,15 @@ web
 
 Students working through course material (lectures, slides, PDFs, worked problems) on a desktop web app. Their job is to understand a lesson by sketching and manipulating scientific objects on a canvas, then ask an AI tutor for explanations grounded in their own course sources.
 
-*Inferred from app copy, demo data (`DEMO Motion` / `Vectors in equilibrium`), and the local-first architecture.*
+*Inferred from app copy, demo data (`DEMO Motion` / `Vectors in equilibrium`), and the local-data architecture.*
 
 ## Product Purpose
 
-StudyAI is a local-first study workspace that joins three things in one place: the student's course library, an interactive scientific canvas (math, chemistry, vectors, graphs, freehand), and a study tutor that answers with course excerpts and canvas context. Success means a student can move between reading, drawing, and asking without losing context, and can trust that AI suggestions are reviewable rather than silently applied.
+StudyAI is a study workspace that keeps course data on your machine and joins three things in one place: the student's course library, an interactive scientific canvas (math, chemistry, vectors, graphs, freehand), and a study tutor that answers with course excerpts and canvas context. Success means a student can move between reading, drawing, and asking without losing context, and can trust that AI suggestions are reviewable rather than silently applied.
 
 ## Positioning
 
-The tutor distinguishes observations from model interpretations, cites the student's own pages and slides, and treats every canvas edit from AI as a reviewable proposal with an explicit Apply action. Work and model configuration stay local (local storage, Ollama models) rather than in a hosted service.
+The tutor distinguishes observations from model interpretations, cites the student's own pages and slides, and treats every canvas edit from AI as a reviewable proposal with an explicit Apply action. Course data stays in local storage and model configuration is yours to choose — Ollama runs inference on your machine, while configured cloud providers send prompts off-machine.
 
 ## Operating Context
 
@@ -34,7 +34,7 @@ Desktop web app with three views — Canvas, Lecture, Split. A course/lesson sid
 - One authority per board interpretation: `server/canvas-intelligence/scene/` for whole-board work, `server/canvas-analysis/` for direct manipulation.
 - Generated benchmark outputs are never committed.
 - UI-visible features require a browser-level (Playwright) test asserting the DOM result. No `@ts-ignore` / `as any` to make types compile.
-- Local-first: no hosted dependency for core study data.
+- Core study data has no hosted dependency; AI inference is provider-configurable (local Ollama or a cloud provider you configure).
 
 ## Brand Commitments
 

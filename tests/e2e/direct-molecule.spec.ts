@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createCourseWithLesson, drawCarbonDioxide, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, drawCarbonDioxide, openCanvasTool, selectCourseOnPage } from "./helpers";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 test("places atoms, connects bonds, edits lone pairs/charges, moves atoms, converts and reloads", async ({ page, request }) => {
@@ -7,7 +7,7 @@ test("places atoms, connects bonds, edits lone pairs/charges, moves atoms, conve
   const { course, lesson } = await createCourseWithLesson(request);
   await page.goto("/"); await selectCourseOnPage(page, course.title);
   await expect(page.getByRole("button", { name: "Choose canvas board" })).toBeVisible();
-  await page.getByRole("button", { name: "Lewis structure", exact: true }).click();
+  await openCanvasTool(page, "Lewis structure");
   await expect(page.locator('[data-kind="molecule"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await drawCarbonDioxide(page);

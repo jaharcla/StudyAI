@@ -1,0 +1,195 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - button "Toggle courses" [ref=e7] [cursor=pointer]:
+          - img [ref=e8]
+        - generic [ref=e9]: Mock work 1796015445514
+        - img [ref=e10]
+        - generic [ref=e12]: Forces lesson
+      - group "Canvas view and notes" [ref=e13]:
+        - group "Canvas view" [ref=e14]:
+          - button "Canvas" [ref=e15] [cursor=pointer]:
+            - img [ref=e16]
+            - generic [ref=e20]: Canvas
+          - button "PDF" [ref=e21] [cursor=pointer]:
+            - img [ref=e22]
+            - generic [ref=e24]: PDF
+          - button "Split" [ref=e25] [cursor=pointer]:
+            - img [ref=e26]
+            - generic [ref=e29]: Split
+        - button "Notes" [ref=e30] [cursor=pointer]:
+          - img [ref=e31]
+          - generic [ref=e34]: Notes
+      - group "App destinations" [ref=e35]:
+        - button "Open canvas workspace" [ref=e36] [cursor=pointer]:
+          - img [ref=e37]
+        - button "Study" [ref=e41] [cursor=pointer]:
+          - img [ref=e42]
+          - text: Study
+        - button "Studio" [ref=e50] [cursor=pointer]:
+          - img [ref=e51]
+          - text: Studio
+        - button "Concepts" [ref=e54] [cursor=pointer]:
+          - img [ref=e55]
+          - text: Concepts
+      - generic [ref=e60]:
+        - button "Toggle study tutor" [pressed] [ref=e61] [cursor=pointer]:
+          - img [ref=e62]
+        - button "Toggle theme" [ref=e65] [cursor=pointer]:
+          - img [ref=e66]
+        - button "Help" [ref=e68] [cursor=pointer]:
+          - img [ref=e69]
+        - button "Settings" [ref=e72] [cursor=pointer]:
+          - img [ref=e73]
+    - generic [ref=e76]:
+      - generic [ref=e77]:
+        - generic [ref=e78]:
+          - img [ref=e80]
+          - text: Mock work 1796015445514
+        - heading "Forces lesson" [level=1] [ref=e84]
+        - combobox "Active lesson" [ref=e85]:
+          - option "Forces lesson" [selected]
+        - paragraph [ref=e86]: Study materials, notes, and canvas for Forces lesson.
+      - button "Study this lesson" [ref=e87] [cursor=pointer]:
+        - img [ref=e88]
+        - text: Study this lesson
+    - generic [ref=e97]:
+      - generic [ref=e98]:
+        - generic [ref=e99]: STUDY CANVAS
+        - generic [ref=e100]: Draw, diagram, connect ideas
+      - generic [ref=e102]:
+        - generic [ref=e103]:
+          - 'button "Choose canvas board: Board 1" [ref=e105] [cursor=pointer]':
+            - generic [ref=e106]: Board 1
+            - img [ref=e107]
+          - button "Objects" [ref=e109] [cursor=pointer]:
+            - img [ref=e110]
+            - text: Objects
+          - button "More surface tools" [ref=e114] [cursor=pointer]:
+            - img [ref=e115]
+            - text: More
+          - generic [ref=e119]:
+            - button "Check diagram" [ref=e120] [cursor=pointer]:
+              - img [ref=e121]
+              - text: Check diagram
+            - button "Analyze board" [ref=e124] [cursor=pointer]:
+              - img [ref=e125]
+              - text: Analyze board
+            - button "Review canvas labels" [ref=e129] [cursor=pointer]:
+              - img [ref=e130]
+              - text: Labels
+            - button "Undo canvas change" [disabled] [ref=e133]:
+              - img [ref=e134]
+            - button "Redo canvas change" [disabled] [ref=e137]:
+              - img [ref=e138]
+            - button "Board file actions" [ref=e141] [cursor=pointer]:
+              - img [ref=e142]
+        - generic [ref=e144]:
+          - button "Open canvas tools" [ref=e145] [cursor=pointer]:
+            - img [ref=e146]
+          - generic [ref=e147]:
+            - generic [ref=e148]:
+              - generic [ref=e150]:
+                - button "Select — V" [ref=e152] [cursor=pointer]:
+                  - img [ref=e153]
+                - button "Hand — H" [ref=e155] [cursor=pointer]:
+                  - img [ref=e156]
+                - button "Draw — D" [ref=e162] [cursor=pointer]:
+                  - img [ref=e163]
+                - button "Highlight — I" [ref=e166] [cursor=pointer]:
+                  - img [ref=e167]
+                - button "Eraser — E" [ref=e170] [cursor=pointer]:
+                  - img [ref=e171]
+                - button "Laser — K" [ref=e174] [cursor=pointer]:
+                  - img [ref=e175]
+                - button "Line — L" [ref=e181] [cursor=pointer]:
+                  - img [ref=e182]
+                - button "Arrow — A" [ref=e184] [cursor=pointer]:
+                  - img [ref=e185]
+                - button "Shape — G" [ref=e188] [cursor=pointer]:
+                  - img [ref=e189]
+                - button "Text — T" [ref=e191] [cursor=pointer]:
+                  - img [ref=e192]
+                - button "Sticky note — N" [ref=e194] [cursor=pointer]:
+                  - img [ref=e195]
+                - button "Insert image" [ref=e198] [cursor=pointer]:
+                  - img [ref=e199]
+                - button "Color & style" [ref=e204] [cursor=pointer]
+                - button "Board menu" [ref=e206] [cursor=pointer]:
+                  - img [ref=e207]
+              - link "Made with Quickdraw" [ref=e211] [cursor=pointer]:
+                - /url: https://tryquickdraw.com
+                - img [ref=e212]
+                - generic [ref=e215]: Quickdraw
+            - img
+            - button "Narrate board" [disabled] [ref=e216]:
+              - img [ref=e217]
+              - text: Narrate board
+          - generic [ref=e221]:
+            - generic [ref=e222]: START HERE
+            - paragraph [ref=e223]: Your PDF is under Lecture. Draw here to work through it, then ask the tutor on the right.
+            - button "Browse canvas tools" [ref=e224] [cursor=pointer]
+          - generic:
+            - strong: StudyAI can spot a mistake in your drawing.
+            - generic: Add a deliberately wrong force to this board, then watch the checker turn it into practice.
+            - button "Show me in one click" [ref=e225] [cursor=pointer]
+            - button "Dismiss tip" [ref=e226] [cursor=pointer]:
+              - img [ref=e227]
+  - button "Next Canvas" [ref=e230] [cursor=pointer]:
+    - generic [ref=e231]: Next
+    - generic [ref=e232]: Canvas
+    - img [ref=e233]
+  - complementary [ref=e235]:
+    - generic [ref=e236]:
+      - generic [ref=e237]:
+        - img [ref=e239]
+        - generic [ref=e242]:
+          - generic [ref=e243]: Study tutor
+          - generic [ref=e244]: opencode-go · hy4-flash-free
+      - generic [ref=e246]:
+        - button "Tutor options" [ref=e247] [cursor=pointer]:
+          - img [ref=e248]
+        - button "Close tutor" [ref=e252] [cursor=pointer]:
+          - img [ref=e253]
+    - generic [ref=e256]:
+      - generic [ref=e257]:
+        - generic [ref=e258]: LESSON CONTEXT
+        - button "Hide lesson context" [ref=e259] [cursor=pointer]:
+          - img [ref=e260]
+      - generic [ref=e263]:
+        - img [ref=e265]
+        - generic [ref=e269]:
+          - generic [ref=e270]: Forces lesson
+          - generic [ref=e271]: Mock work 1796015445514
+      - paragraph [ref=e272]: Responses distinguish course excerpts from general knowledge. Open cited pages and slides from the answer.
+    - region "Coach" [ref=e273]:
+      - img [ref=e275]
+      - button "Dismiss this Coach suggestion" [disabled] [ref=e278]:
+        - img [ref=e279]
+      - button "Hide Coach" [ref=e282] [cursor=pointer]:
+        - img [ref=e283]
+    - generic [ref=e285]:
+      - generic [ref=e286]: START WITH
+      - button "Explain a visible step" [ref=e287] [cursor=pointer]
+      - button "Find a course passage" [ref=e288] [cursor=pointer]
+    - generic [ref=e291]:
+      - generic [ref=e300]: According to my course notes, how do ground-state electron configurations fill orbitals? Cite the page.
+      - generic:
+        - generic:
+          - generic [ref=e303]:
+            - generic [ref=e304]:
+              - button "Add attachments" [disabled]:
+                - img
+            - textbox "Type a message..." [ref=e306]
+            - generic [ref=e308]:
+              - button "Send message" [disabled]:
+                - img
+          - generic: AI can make mistakes. Please verify important information.
+    - generic [ref=e309]:
+      - img [ref=e310]
+      - text: AI can make mistakes. Check important details against your sources.
+```

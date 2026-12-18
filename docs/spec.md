@@ -8,7 +8,7 @@ Connect the existing canvas analysis pipeline to the existing StudyAI Tutor. Pre
 
 ## Target user
 
-Students using the local-first StudyAI canvas and Tutor.
+Students using the StudyAI canvas and Tutor, with course data kept on their machine.
 
 ## Current-slice features
 
@@ -27,7 +27,7 @@ Students using the local-first StudyAI canvas and Tutor.
 ## Stack and architecture
 
 - Keep the current TypeScript, React, Vite, Node, LangGraph, SQLite, Quickdraw, and Zod stack.
-- Keep the existing local-first services and Canvas analysis types; adapt rather than create a second analysis authority.
+- Keep the existing loopback services and Canvas analysis types; adapt rather than create a second analysis authority.
 - Groq calls use the existing configured key without printing or storing its value. No new authentication, payments, or admin system.
 
 ## Definition of done

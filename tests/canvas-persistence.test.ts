@@ -3,7 +3,8 @@ import { Readable } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import Database from "better-sqlite3";
 import { createObject, emptyCanvasDocument } from "../src/canvas/model";
-import { createCanvasPersistenceHandler } from "../server/canvas-persistence/http";
+import { createCanvasActionHandler, createCanvasPersistenceHandler } from "../server/canvas-persistence/http";
+import { ApplicationService } from "../server/application-service";
 import { saveCanvasDocument } from "../server/canvas-persistence/service";
 
 function createDatabase() {
@@ -33,6 +34,20 @@ describe("canvas persistence compare-and-swap", () => {
     };
     expect(await call(0)).toMatchObject({ status: 200, body: { id: "board-a", revision: 1 } });
     expect(await call(0)).toMatchObject({ status: 409, body: { code: "stale_revision", currentRevision: 1 } });
+    database.close();
+  });
+
+  it("does not answer OPTIONS for paths outside the canvas action endpoint", async () => {
+    const database = createDatabase();
+    const handler = createCanvasActionHandler(new ApplicationService(database), "http://localhost");
+    const call = async (url: string) => {
+      const request = Object.assign(Readable.from([]), { method: "OPTIONS", url }) as IncomingMessage;
+      const state: { status?: number } = {};
+      const response = { writeHead(status: number) { state.status = status; return this; }, end() { return this; } } as unknown as ServerResponse;
+      return { handled: await handler(request, response), status: state.status };
+    };
+    expect(await call("/api/canvas-actions")).toMatchObject({ handled: true, status: 204 });
+    expect(await call("/api/unrelated")).toMatchObject({ handled: false, status: undefined });
     database.close();
   });
 

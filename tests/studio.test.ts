@@ -53,6 +53,17 @@ describe("Studio grounding", () => {
     }
   });
 
+  it("builds a sourced infographic locally from exact course passages without asking the model", async () => {
+    const generator: StudioGenerator = async () => { throw new Error("infographic must not require a live model"); };
+    const artifact = await generateStudioArtifact(db, {
+      courseId: COURSE, lessonId: LESSON, kind: "infographic", focus: "equilibrium",
+    }, generator);
+    const content = artifact.content as { evidenceCards: Array<{ heading: string; text: string; sourceRef: string }> };
+    expect(content.evidenceCards).toHaveLength(1);
+    expect(content.evidenceCards[0]).toMatchObject({ heading: "notes.pdf", text: EXCERPT, sourceRef: REF });
+    expect(artifact.sourceRefs).toEqual([REF]);
+  });
+
   it("reads existing learning concepts and canvas knowledge", () => {
     db.prepare("INSERT INTO learning_concepts(id,course_id,lesson_id,name) VALUES(?,?,?,?)").run("c1", COURSE, LESSON, "Equilibrium");
     const grounding = buildGrounding(db, COURSE, LESSON, "equilibrium");
@@ -163,6 +174,27 @@ describe("practice test length and shape", () => {
   it("defaults a real practice test to ten questions and allows longer ones", () => {
     expect(GenerateSchema.parse({ courseId: COURSE, lessonId: LESSON, kind: "practice" }).count).toBe(10);
     expect(GenerateSchema.parse({ courseId: COURSE, lessonId: LESSON, kind: "practice", count: 20 }).count).toBe(20);
+  });
+
+  it("repairs a valid-JSON response that contains no quiz questions", async () => {
+    let attempts = 0;
+    const generator: StudioGenerator = async () => {
+      attempts += 1;
+      return attempts === 1 ? { cards: [], questions: [] } : { cards: [], questions: [quizQuestion(0)] };
+    };
+    const artifact = await generateStudioArtifact(db, {
+      courseId: COURSE, lessonId: LESSON, kind: "practice", focus: "equilibrium", practiceType: "quiz",
+    }, generator);
+    expect(attempts).toBe(2);
+    expect((artifact.content as { questions: unknown[] }).questions).toHaveLength(1);
+  });
+
+  it("never saves an empty quiz when both model-format attempts fail", async () => {
+    const generator: StudioGenerator = async () => "not json";
+    await expect(generateStudioArtifact(db, {
+      courseId: COURSE, lessonId: LESSON, kind: "practice", focus: "equilibrium", practiceType: "quiz",
+    }, generator)).rejects.toThrow("couldn't turn this lesson's material into an artifact");
+    expect(listStudioArtifacts(db, COURSE, LESSON, "practice")).toHaveLength(0);
   });
 
   it("keeps ten four-choice questions when the sources support them", async () => {

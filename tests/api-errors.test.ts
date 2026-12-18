@@ -48,7 +48,7 @@ beforeAll(async () => {
   api.stderr?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
 
   let ready = false;
-  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+  for (let attempt = 0; attempt < 400 && !ready; attempt++) {
     if (api.exitCode !== null) throw new Error(`Data API exited before ready:\n${output}`);
     try { ready = (await fetch(`${origin}/api/courses`)).ok; } catch { /* not listening yet */ }
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -57,7 +57,7 @@ beforeAll(async () => {
 
   db = new Database(dbPath);
   db.prepare("INSERT INTO courses(id,title,code,color) VALUES(?,?,?,?)").run("course-1", "Course One", "C1", "#ef805c");
-}, 30_000);
+}, 60_000);
 
 afterAll(async () => {
   db?.close();

@@ -8,7 +8,7 @@ test.setTimeout(120_000);
 async function openLecture(page: import("@playwright/test").Page, title: string): Promise<void> {
   await page.goto("/");
   await selectCourseOnPage(page, title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await expect(page.locator(".di-dropzone")).toBeVisible();
 }
 

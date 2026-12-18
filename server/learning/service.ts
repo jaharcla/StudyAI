@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { createEmptyCard, fsrs, Rating, State, type Card } from "ts-fsrs";
 import { parseCanvasDocument, type CanvasDocument } from "../../src/canvas/model.js";
@@ -116,7 +116,7 @@ export class LearningService {
     return result();
   }
 
-  recordActivityEvidence(input: Omit<LearningEvent, "schemaVersion" | "id" | "conceptId" | "mastery" | "occurredAt"> & { concept: string; canvasDocument: CanvasDocument }): LearningEvent {
+  recordActivityEvidence(input: Omit<LearningEvent, "schemaVersion" | "id" | "conceptId" | "mastery" | "occurredAt"> & { id?: string; concept: string; canvasDocument: CanvasDocument }): LearningEvent {
     if (!this.database.prepare("SELECT 1 FROM lessons WHERE course_id=? AND id=?").get(input.courseId, input.lessonId)) throw new Error("Lesson not found in this course.");
     const conceptName = input.concept.trim();
     if (!conceptName || conceptName.length > 160) throw new Error("Learning evidence needs a valid concept.");
@@ -128,7 +128,7 @@ export class LearningService {
       const value = updateMastery(previous, input.outcome.status === "correct");
       const occurredAt = this.nextMasteryTimestamp();
       const { concept: _concept, canvasDocument, ...eventInput } = input;
-      const event = LearningEventSchema.parse({ ...eventInput, schemaVersion: 1, id: randomUUID(), conceptId, mastery: { previous, value }, occurredAt });
+      const event = LearningEventSchema.parse({ ...eventInput, schemaVersion: 1, id: input.id ?? randomUUID(), conceptId, mastery: { previous, value }, occurredAt });
       this.database.prepare(`INSERT INTO learning_events(id,schema_version,course_id,lesson_id,activity_attempt_id,activity_id,activity_version,objective_id,concept_id,task_id,
         source_refs_json,canvas_id,canvas_revision,canvas_document_json,checker_id,checker_version,outcome_status,response_json,details_json,previous_mastery,mastery_after,occurred_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -139,6 +139,75 @@ export class LearningService {
       return event;
     });
     return run.immediate();
+  }
+
+  /**
+   * One validated canvas misconception becomes one durable evidence row. The
+   * evidence id identifies the *error* (board + issue + offending object ids),
+   * not the board revision, so editing an unrelated label cannot re-penalise
+   * mastery for an error that is still unfixed. A later `corrected: true` check
+   * records a separate recovery event so mastery can rise again. LearningService
+   * remains the only authority that changes mastery or schedules practice.
+   */
+  recordCanvasMisconception(input: {
+    courseId: string;
+    lessonId: string;
+    boardId: string;
+    revision: number;
+    issueCode: string;
+    concept: string;
+    message: string;
+    objectIds: string[];
+    analyzerVersion: number;
+    document: CanvasDocument;
+    corrected?: boolean;
+  }): { duplicate: boolean; evidenceId: string; concept: string; mastery: number } {
+    // Hash the identity: ids in this schema are capped at 200 chars and real
+    // course/lesson/object ids can be long UUIDs. The hash stays stable for the
+    // same error regardless of unrelated board revisions.
+    const identity = createHash("sha256")
+      .update(JSON.stringify([input.courseId, input.lessonId, input.boardId, input.issueCode, [...input.objectIds].sort()]))
+      .digest("hex")
+      .slice(0, 24);
+    const evidenceId = `canvas-misconception:${identity}${input.corrected ? ":corrected" : ""}`;
+    const prior = this.database.prepare("SELECT mastery_after FROM learning_events WHERE id=?").get(evidenceId) as { mastery_after: number } | undefined;
+    if (prior) return { duplicate: true, evidenceId, concept: input.concept, mastery: prior.mastery_after };
+
+    const event = this.recordActivityEvidence({
+      id: evidenceId,
+      courseId: input.courseId,
+      lessonId: input.lessonId,
+      concept: input.concept,
+      activityAttemptId: evidenceId,
+      activityId: "canvas-check",
+      activityVersion: 1,
+      objectiveId: `canvas-check:${input.issueCode}`,
+      taskId: `canvas-check:${input.issueCode}`,
+      sourceRefs: [{
+        sourceRef: `studyai://canvas/${input.boardId}/revision/${input.revision}/issue/${input.issueCode}`,
+        title: `Canvas check · Generated · not verified against course evidence`,
+        excerpt: input.message.slice(0, 3_000),
+      }],
+      canvas: { id: input.boardId, revision: input.revision },
+      outcome: {
+        checkerId: "physics-fbd",
+        checkerVersion: input.analyzerVersion,
+        status: input.corrected ? "correct" : "incorrect",
+        response: input.message,
+        details: {
+          issueCode: input.issueCode,
+          objectIds: input.objectIds,
+          analyzerVersion: input.analyzerVersion,
+          confidence: null,
+          studentConfirmed: true,
+          corrected: input.corrected ?? false,
+          evidenceKind: "explicit_canvas_misconception",
+        },
+      },
+      canvasDocument: input.document,
+    });
+    this.ensureCard(event.conceptId);
+    return { duplicate: false, evidenceId: event.id, concept: input.concept, mastery: event.mastery.value };
   }
 
   rate(raw: unknown) {

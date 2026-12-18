@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, openScientificTools, selectCourseOnPage } from "./helpers";
 
 async function ratioOf(locator: Locator): Promise<number> {
   return locator.evaluate((element) => {
@@ -138,9 +138,7 @@ test("dialogs are labelled, trap focus, dismiss with Escape and restore focus", 
   await page.keyboard.press("Escape");
   await expect(notes).toHaveCount(0);
 
-  const chemistryOpener = page.getByRole("button", { name: "Open canvas tools", exact: true });
-  if (await chemistryOpener.isVisible()) await chemistryOpener.click();
-  await page.getByRole("button", { name: "Chemistry", exact: true }).click();
+  await openScientificTools(page);
   const science = page.getByRole("dialog", { name: "Scientific tools" });
   await expect(science).toHaveAttribute("aria-modal", "true");
   await expect(science.getByRole("button", { name: "Close scientific tools" })).toBeVisible();

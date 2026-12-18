@@ -40,18 +40,19 @@ test("radial actions surround the atom, are keyboard reachable, and change lone 
   await openLewis(page, course.title);
   await page.getByTestId("lewis-element-row-O").click();
   const box = (await page.locator(".canvas-board").boundingBox())!;
-  await page.mouse.click(box.x + 600, box.y + 520);
+  await page.mouse.click(box.x + 600, box.y + 300);
 
   const radial = page.getByTestId("radial-actions");
   await expect(radial).toBeVisible();
   for (const id of ["radial-add-pair", "radial-remove-pair", "radial-element", "radial-charge", "radial-remove", "radial-bond-from", "radial-bond-order", "radial-resonance"]) {
     await expect(page.getByTestId(id)).toBeVisible();
   }
-  const center = await radial.evaluate((element) => ({ x: parseFloat((element as HTMLElement).style.left), y: parseFloat((element as HTMLElement).style.top) }));
+  // The radial is positioned in the editor container's frame, not the board's,
+  // so measure its real viewport centre instead of its inline offsets.
+  const center = (await radial.boundingBox())!;
   const atom = (await page.locator('[data-element="O"] .atom-hit').boundingBox())!;
-  const board = (await page.locator(".canvas-board").boundingBox())!;
-  expect(Math.abs(board.x + center.x - (atom.x + atom.width / 2))).toBeLessThan(40);
-  expect(Math.abs(board.y + center.y - (atom.y + atom.height / 2))).toBeLessThan(60);
+  expect(Math.abs(center.x + center.width / 2 - (atom.x + atom.width / 2))).toBeLessThan(40);
+  expect(Math.abs(center.y + center.height / 2 - (atom.y + atom.height / 2))).toBeLessThan(60);
 
   const before = await page.locator('[data-element="O"] .lone-electron').count();
   const add = page.getByTestId("radial-add-pair");

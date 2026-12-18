@@ -5,7 +5,8 @@ import { validateWithOpenChemLib } from "../src/canvas/chemistry.js";
 import { formalCharge, vectorDot, vectorMagnitude, type Element } from "../src/science.js";
 
 const vectorComponent = z.number().finite().min(-1e100).max(1e100);
-const vector = z.tuple([vectorComponent, vectorComponent, vectorComponent]);
+const vector = z.array(vectorComponent).length(3);
+const asVector3 = (components: number[]): [number, number, number] => [components[0]!, components[1]!, components[2]!];
 const molecule = z.object({
   name: z.string().trim().min(1).max(160),
   atoms: z.array(z.object({ id: z.string().min(1).max(80), element: z.enum(["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"]), nonbondingElectrons: z.number().int().min(0).max(32) }).strict()).min(1).max(100),
@@ -39,7 +40,7 @@ export function createScienceTools() {
       schema: z.object({ element: z.enum(["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"]), nonbondingElectrons: z.number().int().min(0).max(32), bondOrderSum: z.number().finite().min(0).max(32) }),
     }),
     tool(async ({ operation, vectorA, vectorB }) => {
-      const result = operation === "magnitude" ? vectorMagnitude(...vectorA) : operation === "dot" ? vectorDot(vectorA, vectorB!) : vectorA.map((value, index) => value + vectorB![index]);
+      const result = operation === "magnitude" ? vectorMagnitude(...asVector3(vectorA)) : operation === "dot" ? vectorDot(asVector3(vectorA), asVector3(vectorB!)) : vectorA.map((value, index) => value + vectorB![index]);
       return JSON.stringify({ verified: true, operation, result, method: "Cartesian vector components" });
     }, {
       name: "calculate_vector",

@@ -363,6 +363,8 @@ test("J1-J7 uninterrupted run on a real c121 PDF (live generation; infographic/d
   });
   const names: string[] = [];
   const rings: Array<{ style: string; width: number }> = [];
+  // Start the traversal at the top bar, not from the theme toggle clicked above.
+  await page.getByTitle("Toggle courses").focus();
   for (let index = 0; index < 36; index += 1) {
     await page.keyboard.press("Tab");
     names.push(await focusName());
@@ -373,7 +375,7 @@ test("J1-J7 uninterrupted run on a real c121 PDF (live generation; infographic/d
       return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) || 0 };
     }));
   }
-  expect(names).toEqual(expect.arrayContaining(["Help", "Settings", "Canvas", "Lecture", "Notes"]));
+  expect(names).toEqual(expect.arrayContaining(["Help", "Settings", "Canvas", "PDF", "Notes"]));
   expect(names).not.toContain("Active lesson");
   expect(rings.some((ring) => ring.style === "solid" && ring.width >= 2)).toBe(true);
 

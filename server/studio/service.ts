@@ -9,7 +9,7 @@ import { buildGrounding } from "./grounding.js";
 import { initializeStudioSchema } from "./schema.js";
 import {
   GenerateSchema, type AcceptanceDecision, type GenerateInput, type Grounding, type ImportInput,
-  type StudioArtifact, type StudioContent, type StudioKind, type StudioSource,
+  type StudioArtifact, type StudioContent, type StudioKind, type StudioSource, type InfographicContent,
 } from "./contracts.js";
 import { isCopyStyleQuestionPrompt } from "../learning/contracts.js";
 import { sanitizeCourseText } from "../presentations/sanitize.js";
@@ -102,7 +102,7 @@ export async function generateStudioArtifact(
   }
 
   const system = [
-    "You are StudyAI Studio, a careful study assistant inside a local-first learning app.",
+    "You are StudyAI Studio, a careful study assistant inside a study app that keeps course data on the student's machine.",
     "Return ONLY one JSON object. No prose, no Markdown fences.",
     "Use the supplied courseSources, concepts and canvasKnowledge as your only factual grounding.",
     "Every item MUST carry a sourceRef copied EXACTLY from a supplied courseSources ref (studyai://...).",
@@ -131,9 +131,9 @@ export async function generateStudioArtifact(
         : '{"cards":[{"front":string,"back":string,"concept":string,"sourceRef":string}],"questions":[{"concept":string,"prompt":string,"choices":[{"id":string,"text":string}],"correctChoice":string,"explanation":string,"sourceRef":string}]}',
   });
 
-  const repairUser = `${user}\nYour previous response was not a single valid JSON object. Return only one JSON object with the requested keys, grounded only in the supplied courseSources.`;
+  const repairUser = `${user}\nYour previous response did not satisfy the required artifact schema and grounding rules. Return a corrected response as one JSON object with the requested keys, grounded only in the supplied courseSources.`;
   const canvasRefs = grounding.canvas.map((node) => node.ref);
-  let content: StudioContent | undefined;
+  let content: StudioContent | undefined = input.kind === "infographic" ? groundedInfographic(input, grounding) : undefined;
   for (let attempt = 0; attempt < 2 && !content; attempt++) {
     const raw = generator
       ? await generator({ system, user: attempt === 0 ? user : repairUser, input })
@@ -145,9 +145,17 @@ export async function generateStudioArtifact(
       if (!(error instanceof ModelOutputFormatError)) throw error;
       continue;
     }
-    content = validateContent(input.kind, parsed, grounding.sources, input.count, input.practiceType, canvasRefs);
+    try {
+      content = validateContent(input.kind, parsed, grounding.sources, input.count, input.practiceType, canvasRefs);
+    } catch (error) {
+      if (attempt === 0) continue;
+      throw error;
+    }
   }
-  const notice = content ? undefined : STUDIO_FALLBACK_NOTICE;
+  const notice = input.kind === "infographic"
+    ? "Built locally from exact course excerpts. Each card opens its source; no claims or numbers were added."
+    : content ? undefined : STUDIO_FALLBACK_NOTICE;
+  if (!content && input.kind === "practice" && input.practiceType !== "cards") throw new StudioGenerationUnavailable();
   if (!content) content = groundedFallback(input, grounding);
   if (input.kind === "practice" && input.practiceType !== "cards" && "questions" in content) {
     const produced = content.questions.length;
@@ -266,6 +274,22 @@ async function invokeModelRaw(system: string, user: string): Promise<unknown> {
   };
   const response = await model.invoke([new SystemMessage(system), new HumanMessage(user)]);
   return response.content;
+}
+
+function groundedInfographic(input: GenerateInput, grounding: Grounding): InfographicContent {
+  const sources = grounding.sources.slice(0, 6);
+  if (!sources.length) throw new StudioGenerationUnavailable();
+  return {
+    title: `Key ideas · ${grounding.focus}`.slice(0, 200),
+    objective: "A visual summary made from exact passages in your course material. Each card opens its source.",
+    diagram: { title: "Course evidence", forces: [] },
+    evidenceCards: sources.map((source) => ({
+      heading: source.title.slice(0, 120) || "Course evidence",
+      text: sanitizeCourseText(source.excerpt).slice(0, 600),
+      sourceRef: source.ref,
+    })),
+    sourceRefs: sources.map((source) => source.ref),
+  };
 }
 
 /** Deterministic, citation-bound content from retrieved course excerpts; no model, no new provider. */

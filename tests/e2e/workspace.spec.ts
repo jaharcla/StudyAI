@@ -30,7 +30,7 @@ test("workspace renders, saves its canvas, and switches study views", async ({ p
     const saved = await page.request.get(`/api/canvases/${boards[0].id}?course=${course.id}&lesson=${lesson.id}`);
     return Boolean(JSON.parse((await saved.json()).document).snapshot.document.store);
   }).toBe(true);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Document library" })).toBeVisible();
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await expect(page.getByText("STUDY CANVAS")).toBeVisible();

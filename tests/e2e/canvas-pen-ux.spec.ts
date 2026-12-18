@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, openSurfaceToolsMenu, selectCourseOnPage } from "./helpers";
 import { useMockGroqCanvasAnalysis } from "./canvas-grounding-helpers";
 
 type PenPoint = { x: number; y: number; pressure: number };
@@ -117,6 +117,7 @@ test("circle-select selects only enclosed strokes without erasing them", async (
 test("palm rejection ignores touch after a pen is seen, opts out cleanly, and persists", async ({ page }) => {
   test.setTimeout(120_000);
   const { course, lesson } = await openBoard(page);
+  await openSurfaceToolsMenu(page);
   const palm = page.getByRole("checkbox", { name: "Palm rejection" });
   await expect(palm).toBeChecked();
 
@@ -132,12 +133,15 @@ test("palm rejection ignores touch after a pen is seen, opts out cleanly, and pe
   expect(await drawStrokeCount(page, course.id, lesson.id)).toBe(1);
 
   // Opting out re-enables touch immediately through Editor.setPenMode(false).
+  // Canvas strokes close the disclosure via its outside-click handler, so reopen it.
+  await openSurfaceToolsMenu(page);
   await palm.uncheck();
   expect(await page.evaluate(() => localStorage.getItem("studyai.canvas.palmRejection"))).toBe("off");
   await penStroke(page, touchPoints, "touch");
   await expect.poll(() => drawStrokeCount(page, course.id, lesson.id), { timeout: 15_000 }).toBe(2);
 
   await page.reload();
+  await openSurfaceToolsMenu(page);
   await expect(page.getByRole("checkbox", { name: "Palm rejection" })).not.toBeChecked();
 });
 

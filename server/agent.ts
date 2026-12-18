@@ -60,6 +60,18 @@ function canvasReasoningMaxPasses(env: NodeJS.ProcessEnv): number {
   return Number.isInteger(value) && value >= 1 && value <= 12 ? value : 6;
 }
 
+function directVectorComponentsAnswer(query: string, objects: ReturnType<typeof parseCanvasDocument>["objects"]): string | undefined {
+  if (!/\bvector\b/i.test(query) || !/\bcomponents?\b|\bx\s*(?:and|,)\s*y\b/i.test(query)) return undefined;
+  if (/\b(?:edit|change|set|adjust|propose|draw|create|add|remove)\b/i.test(query)) return undefined;
+  const vectors = objects.filter((object) => object.kind === "vector");
+  if (vectors.length !== 1) return undefined;
+  const vector = vectors[0];
+  const units = vector.units.trim();
+  const suffix = units ? ` ${units}` : "";
+  const clean = (value: number) => Object.is(value, -0) ? 0 : value;
+  return `The ${vector.label || "vector"} has x = ${clean(vector.components[0])}${suffix} and y = ${clean(vector.components[1])}${suffix}.`;
+}
+
 async function tutor(state: typeof State.State, config?: unknown) {
   const contexts = state.copilotkit?.context ?? [];
   const workspace = objectValue(contexts.find((item) => item.description === "StudyAI current workspace and structured canvas metadata")?.value);
@@ -75,6 +87,7 @@ async function tutor(state: typeof State.State, config?: unknown) {
   const startIndex = scopeStart ? state.messages.findIndex((message) => message.id === scopeStart) : 0;
   const conversation = state.messages.slice(Math.max(0, startIndex));
   const query = latestUserText(state.messages);
+  if (!query.trim()) return { activeScope, scopeStart, messages: [new AIMessage("Type a question or request and send it when you're ready.")] };
   const retrievalRequested = Boolean(course && shouldRetrieveCourseDocuments(query));
   const retrieval = course && retrievalRequested ? createDocumentRetrievalTool(db, course.id) : undefined;
   const scienceTools = createScienceTools();
@@ -100,6 +113,8 @@ async function tutor(state: typeof State.State, config?: unknown) {
       const row = db.prepare("SELECT document,revision FROM canvases WHERE id=? AND course_id=? AND lesson_id=?").get(canvasBoardId, course.id, String(workspace.lessonId)) as { document: string; revision: number } | undefined;
       if (row) {
         const saved = parseCanvasDocument(JSON.parse(row.document));
+        savedBoardRevision = row.revision;
+        savedObjects = saved.objects;
         const viewport = { x: 0, y: 0, w: 4000, h: 3000 };
         const selectedIds = Array.isArray(quickdrawContext.selectedIds) ? quickdrawContext.selectedIds.filter((id): id is string => typeof id === "string") : [];
         const savedCount = Object.keys(saved.snapshot.document.store).length;
@@ -180,6 +195,10 @@ async function tutor(state: typeof State.State, config?: unknown) {
     ? { name: "make_library_artifact", description: "Consequential: creates a real, course-grounded artifact in the shared Library. Use only when the student asks to quiz me, make cards or flashcards, or make slides. Never invent content or citations; the app generates from this lesson's retrieved course material and reports an honest failure when generation is unavailable.", schema: z.object({ kind: z.enum(["quiz", "cards", "slides"]), focus: z.string().min(1).max(300), count: z.number().int().min(2).max(12).optional() }).strict() } : undefined;
   let evidence: RetrievalResult | null = null;
   if (course && retrievalRequested) evidence = retrieveCourseDocuments(db, course.id, query);
+  if (sameCanvasScope && !canvasAnalysisContext && !/\b(?:course|notes?|lecture|source|document|citation|cite)\b/i.test(query)) {
+    const answer = directVectorComponentsAnswer(query, savedObjects);
+    if (answer) return { activeScope, scopeStart, messages: [new AIMessage(answer)] };
+  }
 
   let providerSettings: ReturnType<typeof getTutorProviderSettings>;
   let contextBudget: number;
@@ -469,11 +488,23 @@ async function tutor(state: typeof State.State, config?: unknown) {
     return { activeScope, scopeStart, messages: [response] };
   }
 
+  const rawBody = stripTutorReasoning(messageText(response.content));
+  if (!rawBody.trim()) {
+    recordTutorOutcome(run, [], "empty_answer", budgeted);
+    return { activeScope, scopeStart, messages: [new AIMessage("I couldn't produce an answer just now. Please try again with a narrower question.")] };
+  }
   const body = stripTutorReasoning(messageText(response.content));
   if (!body.trim()) {
     recordTutorOutcome(run, [], "empty_answer", budgeted);
     return { activeScope, scopeStart, messages: [new AIMessage("I couldn't produce an answer just now. Please try again with a narrower question.")] };
   }
+  const courseAccessDenial = /(?:i\s+(?:do not|don't|cannot|can't)\s+(?:have|access)|(?:can't|cannot)\s+(?:see|access))\s+(?:access to\s+)?(?:your\s+)?(?:course\s+)?(?:notes|materials|documents|files)|please\s+upload\s+(?:your\s+)?(?:course\s+)?(?:notes|materials|documents)/i.test(body);
+  const retrievedCourseSource = courseAccessDenial
+    ? [...candidateByRef.values()].find((candidate) => typeof candidate.excerpt === "string" && candidate.excerpt.trim())
+    : undefined;
+  const groundedBody = retrievedCourseSource
+    ? `I found relevant material in your course sources:\n\n> ${retrievedCourseSource.excerpt.trim()}\n\n[Open source](#studyai-citation=${encodeURIComponent(retrievedCourseSource.sourceRef)})`
+    : body;
   const canvasActionToolNames = [canvasTool, quickdrawActions, canvasSceneRead, canvasInkRead, canvasEvidenceSearch, canvasObjectCreate, moleculeTool, canvasDescribe, canvasDesignGuide, teachingScene, authorBoard]
     .filter((tool): tool is NonNullable<typeof tool> => Boolean(tool))
     .map((tool) => tool.name);
@@ -483,11 +514,13 @@ async function tutor(state: typeof State.State, config?: unknown) {
   });
   if (!canvasToolProposed && !priorCanvasProposal && (quickdrawActions || quickdrawRead || canvasTool || canvasObjectCreate || moleculeTool) && requestsCanvasAction(query)) return { activeScope, scopeStart, messages: [new AIMessage("I did not receive a structured canvas tool call, so the canvas was not changed. This model may not support tool calling; try a model with tool-calling support.")] };
   const wantsCitation = /\b(?:cite|citation|source|reference)\b/i.test(query);
+  const canvasRefs = collectCanvasRefs(rawPromptContexts);
   const studentResponse: TutorStudentResponse = isExactOutputRequest(query)
     ? { answer: body, citations: [], rejectedCitationCount: 0 }
-    : presentTutorResponse(body, [...candidateByRef.values()], {
+    : presentTutorResponse(groundedBody, [...candidateByRef.values()], {
       linkMentionedSource: wantsCitation,
-      canvasRefs: collectCanvasRefs(rawPromptContexts),
+      canvasRefs,
+      canvasNames: canvasRefs,
       redactCanvasIds: !rawCanvasMetadataRequested,
     });
   // When the student explicitly asks for a citation and exactly one retrieved
@@ -578,6 +611,7 @@ function classifyModelFailure(error: unknown): ModelFailure | TutorLimitFailure 
   if (error instanceof AIRequestQueueFullError) return "queue_full";
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
   const name = error instanceof Error ? error.name.toLowerCase() : "";
+  if (/model\b.{0,120}\b(?:isn't|is not)\s+(?:included|available|found)\b|unknown model|model not found/.test(message)) return "model_unavailable";
   if (/timeout|timed out|etimedout|deadline exceeded/.test(message) || name === "timeouterror") return "request_timeout";
   if (name === "aborterror" || /request was aborted|operation was aborted/.test(message)) return "cancelled";
   if (/does not support (tools?|tool calling|function calling)|tool calling is not supported|unsupported.*(tool|function) call/.test(message)) return "tool_call_unsupported";
@@ -657,7 +691,7 @@ function recordTutorOutcome(run: TutorModelRun, toolCalls: string[], outcome: st
 
 function failureResult(activeScope: string, scopeStart: string, category: ModelFailure | TutorLimitFailure, run: TutorModelRun) {
   const messages: Record<ModelFailure, string> = {
-    model_unavailable: "The selected AI model is unavailable. No canvas inspection or edit was performed.",
+    model_unavailable: `The configured ${run.provider} model "${run.model}" is not available. Check Tutor provider/model settings or choose a supported model; no response was generated.`,
     tool_call_unsupported: "This model cannot call the required canvas tool. No canvas inspection or edit was performed.",
     tool_call_invalid: "The AI model produced an invalid tool call, so no canvas change was applied. Try the request again or choose a different model.",
     request_timeout: "The AI request timed out. No canvas change was applied.",

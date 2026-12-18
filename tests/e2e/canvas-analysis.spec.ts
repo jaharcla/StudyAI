@@ -71,6 +71,34 @@ test("Canvas analysis is sent only after an explicit user action", async ({ page
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("deep analysis shows staged progress while the student waits", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const { course, lesson } = await createCourseWithLesson(request);
+  await page.route(/\/api\/canvases\/[^/]+\/analysis\?/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    // Hold the request so the progress surface is observable.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Analysis intentionally unavailable in this test." }) });
+  });
+  await page.goto("/");
+  await selectCourseOnPage(page, course.title);
+  await expect(page.getByRole("button", { name: "Choose canvas board" })).toBeVisible();
+  await page.getByRole("button", { name: "Draw — D" }).click();
+  const board = (await page.locator(".canvas-board").boundingBox())!;
+  await page.mouse.move(board.x + 250, board.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(board.x + 350, board.y + 130, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Analyze board" })).toBeEnabled();
+  await page.getByRole("button", { name: "Analyze board" }).click();
+  const progress = page.getByTestId("canvas-analysis-progress");
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveAttribute("role", "status");
+  await expect(progress).toContainText(/Saving|Capturing|Reading/);
+  await expect(progress).toHaveCount(0, { timeout: 15_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("handwritten F = 5 N keeps source evidence and a unique force candidate through Analyze Board", async ({ page, request }) => {
   test.setTimeout(120_000);
   const { course, lesson } = await createCourseWithLesson(request, `Grounded force ${Date.now()}`, "Force label");
@@ -173,7 +201,14 @@ test("a stale canvas save keeps the uncommitted edit visible and sends its expec
     await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Canvas revision conflict" }) });
   });
   await drawCarbonDioxide(page);
-  await expect(page.locator(".saved")).toHaveText("Canvas changed elsewhere. Reload the board before saving.", { timeout: 10_000 });
+  // The conflict is now surfaced in a visible, accessible notice inside the canvas
+  // rather than the legacy .saved span, which the active scheme hides (0x0).
+  const notice = page.getByTestId("canvas-save-notice");
+  await expect(notice).toBeVisible({ timeout: 10_000 });
+  await expect(notice).toHaveAttribute("role", "status");
+  await expect(notice).toContainText("Canvas changed elsewhere");
+  await expect(page.getByTestId("reload-board")).toBeVisible();
+  await expect(page.getByTestId("overwrite-board")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Carbon dioxide" })).toBeVisible();
   expect(attempted?.expectedRevision).toEqual(expect.any(Number));
   const rows = await page.request.get(`/api/canvases?course=${encodeURIComponent(course.id)}&lesson=${encodeURIComponent(lesson.id)}`).then((response) => response.json());

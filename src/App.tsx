@@ -109,10 +109,17 @@ function Workspace() {
   const [lessonError, setLessonError] = useState("");
   const lessonTitle = humanizeLessonTitle(lessons.find((item) => item.id === lessonId)?.title ?? "");
   const [view, setView] = useState<View>("Canvas");
+  const viewIntentRevision = useRef(0);
+  const setWorkspaceView = useCallback((next: View) => {
+    viewIntentRevision.current += 1;
+    setView(next);
+  }, []);
+  const latestSourceViewRequest = useRef(0);
   const compact = useCompactShell();
   const [mode, setMode] = useState<"canvas" | "home" | "today" | "study" | "studio" | "concepts">("canvas");
   const [studyReturn, setStudyReturn] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -208,7 +215,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     setOpenSourceRef(sourceRef);
     setOpenSourceKey((key) => key + 1);
     setMode("canvas");
-    setView("Lecture");
+    setWorkspaceView("Lecture");
   }, []);
 
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -254,7 +261,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     setPreferredBoardId(session.attempt.canvasId);
     setActivityCanvasState({ id: session.attempt.canvasId, revision: session.canvas.revision, saved: true });
     setActivityLibraryOpen(false);
-    setView("Canvas");
+    setWorkspaceView("Canvas");
   }, []);
   const closeActivity = useCallback(() => {
     setActiveActivity(null);
@@ -295,7 +302,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
       const board = await response.json() as { document?: unknown };
       if (!board.document) return unavailable;
       setPreferredBoardId(target.boardId);
-      setView("Canvas");
+      setWorkspaceView("Canvas");
       setMode("canvas");
       return { prepared: true, message: "Ready on the board. The saved activity is open." };
     }
@@ -357,6 +364,20 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     fetch(`${API}/tutor-status`).then(async (response) => { const value = await response.json() as TutorStatus; if (live && response.ok) setTutorStatus(value); }).catch(() => { /* keep the Ollama status as fallback */ });
     return () => { live = false; };
   }, [loadCourses]);
+
+  useEffect(() => {
+    if (!coursesLoaded || !course.id) return;
+    const requestId = ++latestSourceViewRequest.current;
+    const viewIntentAtStart = viewIntentRevision.current;
+    let active = true;
+    void requestJson<{ documents?: unknown[] }>(`${DOCUMENT_API}/documents?course=${encodeURIComponent(course.id)}&q=`)
+      .then((data) => {
+        if (!active || latestSourceViewRequest.current !== requestId || viewIntentRevision.current !== viewIntentAtStart) return;
+        setView(Array.isArray(data.documents) && data.documents.length > 0 ? "Lecture" : "Canvas");
+      })
+      .catch(() => { /* preserve the current view when source discovery is unavailable */ });
+    return () => { active = false; };
+  }, [course.id, coursesLoaded]);
 
   const deleteCourse = useCallback(async (target: Course) => {
     if (!window.confirm(`Delete “${target.title}” and all its lessons, documents, canvases and notes? This cannot be undone.`)) return;
@@ -543,7 +564,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     setLessons((current) => current.some((item) => item.id === context.lessonId) ? current : [...current, { id: context.lessonId, title: context.lessonTitle }]);
     setLessonId(context.lessonId);
     setMode("canvas");
-    setView("Canvas");
+    setWorkspaceView("Canvas");
     setTutor(true);
     setTutorQuestion(prepared);
     setStatus("Local storage connected");
@@ -595,13 +616,13 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
       const sourceRef = decodeURIComponent(href.slice("#studyai-citation=".length));
       if (parseCanvasCitation(sourceRef)) {
         setCanvasFocus({ ref: sourceRef, key: Date.now() });
-        setView("Canvas");
+        setWorkspaceView("Canvas");
         return;
       }
       if (!parseSourceReference(sourceRef)) return;
       setOpenDocumentId(undefined); setOpenSourceRef(sourceRef);
       setOpenSourceKey((key) => key + 1);
-      setView("Lecture");
+      setWorkspaceView("Lecture");
     } catch { return; }
   };
 
@@ -615,7 +636,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
   }, [course.id, lessonId]);
 
   const openLinkedDocument = useCallback((id: string, _title: string) => {
-    setOpenSourceRef(undefined); setOpenDocumentId(id); setOpenSourceKey((key) => key + 1); setQuery(""); setView("Lecture");
+    setOpenSourceRef(undefined); setOpenDocumentId(id); setOpenSourceKey((key) => key + 1); setQuery(""); setWorkspaceView("Lecture");
   }, []);
 
   const changeWidth = (event: React.MouseEvent) => {
@@ -629,10 +650,9 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
   // Secondary surface actions stay discoverable but out of the canvas chrome's
   // primary row. The board renders them in one disclosure next to the tools.
   const surfaceTools = <>
-    {studyReturn && <button className="tool-chip study-return" onClick={() => { setStudyReturn(false); setMode("study"); }}><ChevronLeft size={14} /> Back to study session</button>}
     <button className="tool-chip" disabled={!course.id || !lessonId} onClick={() => setActivityLibraryOpen(true)}><Activity size={14} /> Activities</button>
     <button className="tool-chip" onClick={() => setScienceTool("chem")}><Atom size={14} /> Chemistry</button>
-    <button className="tool-chip" onClick={() => setView("Lecture")}><BookOpen size={14} /> Library</button>
+    <button className="tool-chip" onClick={() => setWorkspaceView("Lecture")}><BookOpen size={14} /> Library</button>
   </>;
 
   // Loading, successful-empty and failed course storage are distinct states.
@@ -657,7 +677,7 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     </div>;
   }
 
-  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} /><div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
+  return <>{course.id && lessonId && <AgentContext course={course} canvas={canvasSummary} view={view} model={tutorStatus?.model || selectedModel} lessonId={lessonId} lessonTitle={lessonTitle} />}<LibraryArtifactTool courseId={course.id} lessonId={lessonId} /><div className={`app-shell view-${view.toLowerCase()} ${dark ? "dark" : ""} ${sidebar ? "sidebar-open" : ""} ${tutor ? "tutor-open" : ""} ${paletteOpen ? "palette-open" : ""}`} style={{ "--tutor-width": `${tutorWidth}px` } as React.CSSProperties}>
     {sidebar && <><div className="sidebar-scrim" onClick={() => setSidebar(false)} /><aside className="sidebar" inert={!sidebar}>
       <div className="brand-row"><div className="brand-mark"><Sparkles size={17} /></div><span>study<span className="brand-ai">ai</span></span><button className="icon-button sidebar-close" onClick={() => setSidebar(false)} title="Collapse sidebar"><ChevronLeft size={16} /></button></div>
       <button className="search-button" onClick={() => setSearchOpen(true)} title="Search anything"><Search size={15} /><span>Search anything</span><kbd>⌘ K</kbd></button>
@@ -676,11 +696,11 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button" onClick={() => setSidebar(!sidebar)} title="Toggle courses"><Menu size={17} /></button><span>{course.title || "Study workspace"}</span>{lessonTitle && <><ChevronRight size={14} /><b>{lessonTitle}</b></>}</div>
         <div className="view-surface" data-testid="canvas-tool-surface" role="group" aria-label="Canvas view and notes">
-          <div className="view-switch" role="group" aria-label="Canvas view">{(["Canvas", "Lecture", "Split"] as View[]).map((item) => <button key={item} className={view === item ? "current" : ""} onClick={() => setView(item)}>{item === "Canvas" ? <Layers size={14} /> : item === "Lecture" ? <BookOpen size={14} /> : <PanelRightOpen size={14} />}<span className="view-label">{item}</span></button>)}</div>
+          <div className="view-switch" role="group" aria-label="Canvas view">{(["Canvas", "Lecture", "Split"] as View[]).map((item) => <button key={item} className={view === item ? "current" : ""} onClick={() => setWorkspaceView(item)}>{item === "Canvas" ? <Layers size={14} /> : item === "Lecture" ? <BookOpen size={14} /> : <PanelRightOpen size={14} />}<span className="view-label">{item === "Lecture" ? "PDF" : item}</span></button>)}</div>
           <button className="tool-chip toggle" data-testid="notes-toggle" aria-label="Notes" aria-pressed={noteOpen} disabled={!course.id || !lessonId} onClick={() => setNoteOpen(!noteOpen)}><FileText size={14} /><span className="view-label">Notes</span></button>
         </div>
         {!compact && <div className="immersive-actions" role="group" aria-label="App destinations">
-          <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setView("Canvas"); }} title="Open canvas workspace"><Layers size={15} /></button>
+          <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setWorkspaceView("Canvas"); }} title="Open canvas workspace"><Layers size={15} /></button>
           <button className={mode === "study" ? "primary" : ""} data-testid="open-study" data-deemphasised={!surfaceHasWork.study} disabled={!course.id || !lessonId} onClick={() => setMode("study")} title="Open quizzes and flashcards"><Brain size={15} /> Study</button>
           <button className={mode === "studio" ? "primary" : ""} data-testid="open-studio" data-deemphasised={!surfaceHasWork.studio} disabled={!course.id || !lessonId} onClick={() => setMode("studio")} title="Open StudyAI Studio"><Sparkles size={15} /> Studio</button>
           <button className={mode === "concepts" ? "primary" : ""} data-testid="open-concept-graph" data-deemphasised={!surfaceHasWork.concepts} disabled={!course.id} onClick={() => setMode("concepts")} title="Open course concept graph"><Network size={15} /> Concepts</button>
@@ -690,14 +710,15 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
       {course.id && lessonId && mode === "canvas" && coach.prompts.length > 0 && <TodayStrip prompts={coach.prompts} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenToday={() => setMode("today")} />}
       <section className="lesson-header"><div><div className="eyebrow"><span className="eyebrow-icon"><Atom size={14} /></span>{course.title || "COURSE"}</div><h1>{lessonTitle || (course.id ? "Choose a lesson" : "Create a course")}</h1><select aria-label="Active lesson" tabIndex={-1} value={lessonId} disabled={!lessons.length} onChange={(event) => changeLesson(event.target.value)}>{lessons.map((item) => <option key={item.id} value={item.id}>{humanizeLessonTitle(item.title)}</option>)}</select><p>{lessonTitle ? `Study materials, notes, and canvas for ${lessonTitle}.` : lessonError || "Select or create a lesson to start studying."}</p></div><button className="button-soft" tabIndex={-1} disabled={!course.id || !lessonId} onClick={() => setMode("study")}><Brain size={15} /> Study this lesson</button></section>
       <div className={`work-area ${view.toLowerCase()}`}>
-        {<div className="canvas-pane" hidden={view === "Lecture"}><div className="pane-label"><span>STUDY CANVAS</span><span className="canvas-tip">Draw, diagram, connect ideas</span></div>{course.id && lessonId ? <div className="canvas-workspace"><CanvasStudio key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} theme={dark ? "dark" : "light"} onStatus={updateStatus} onOpenNote={openLinkedNote} onOpenDocument={openLinkedDocument} onSummary={updateCanvasSummary} onSelectedObject={updateSelectedObject} preferredBoardId={preferredBoardId} onBoardState={updateActivityCanvas} activityMode={Boolean(activeActivity)} focusCitation={canvasFocus} surfaceTools={surfaceTools} />{activeActivity && <Suspense fallback={<ModeSurfaceLoading />}><ActivityTaskPanel courseId={course.id} lessonId={lessonId} session={activeActivity} canvas={activityCanvasState} onClose={closeActivity} /></Suspense>}</div> : <div className="canvas-loading">{courseError || lessonError || (course.id ? "Add a lesson to create a canvas." : "Select or create a course to create a canvas.")}</div>}</div>}
+        {<div className="canvas-pane" hidden={view === "Lecture"}><div className="pane-label"><span>STUDY CANVAS</span><span className="canvas-tip">Draw, diagram, connect ideas</span></div>{course.id && lessonId ? <div className="canvas-workspace"><CanvasStudio key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} theme={dark ? "dark" : "light"} onStatus={updateStatus} onOpenNote={openLinkedNote} onOpenDocument={openLinkedDocument} onSummary={updateCanvasSummary} onSelectedObject={updateSelectedObject} preferredBoardId={preferredBoardId} onBoardState={updateActivityCanvas} activityMode={Boolean(activeActivity)} focusCitation={canvasFocus} surfaceTools={surfaceTools} onPaletteOpenChange={setPaletteOpen} />{activeActivity && <Suspense fallback={<ModeSurfaceLoading />}><ActivityTaskPanel courseId={course.id} lessonId={lessonId} session={activeActivity} canvas={activityCanvasState} onClose={closeActivity} /></Suspense>}</div> : <div className="canvas-loading">{courseError || lessonError || (course.id ? "Add a lesson to create a canvas." : "Select or create a course to create a canvas.")}</div>}</div>}
         {(view === "Lecture" || view === "Split") && <div className="lecture-pane">{course.id && <Suspense fallback={<div>Loading course sources…</div>}><DocumentLibrary key={`${course.id}:${lessonId}`} courseId={course.id} lessonId={lessonId} initialDocumentId={openDocumentId} courses={visibleCourses} onCourseChange={(id) => { const selected = courses.find((item) => item.id === id); if (selected) changeCourse(selected); }} initialSourceRef={openSourceRef} initialSourceKey={openSourceKey} initialQuery={query} /></Suspense>}</div>}
 
       </div>
     </main>
-    <button type="button" className="surface-next-chip" data-testid="surface-next" data-target={nextSurface} title={`Next: ${surfaceLabels[nextSurface]}`} onClick={() => setMode(nextSurface)}><span>Next</span><b>{surfaceLabels[nextSurface]}</b><ChevronRight size={13} /></button>
+        {studyReturn && <button className="study-return-chip" data-testid="study-return" data-nav-reason="resume" onClick={() => { setStudyReturn(false); setMode("study"); }}><ChevronLeft size={14} /> Back to study session</button>}
+    <button type="button" className="surface-next-chip" data-testid="surface-next" data-nav-reason="recommendation" data-target={nextSurface} title={`Next: ${surfaceLabels[nextSurface]}`} onClick={() => setMode(nextSurface)}><span>Next</span><b>{surfaceLabels[nextSurface]}</b><ChevronRight size={13} /></button>
     {compact && <nav className="app-nav" data-testid="app-nav" aria-label="App destinations">
-      <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setView("Canvas"); }} title="Open canvas workspace"><Layers size={18} /><span>Workspace</span></button>
+      <button aria-label="Open canvas workspace" data-testid="open-canvas" className={mode === "canvas" ? "primary" : ""} onClick={() => { setMode("canvas"); setWorkspaceView("Canvas"); }} title="Open canvas workspace"><Layers size={18} /><span>Workspace</span></button>
       <button className={mode === "study" ? "primary" : ""} data-testid="open-study" data-deemphasised={!surfaceHasWork.study} disabled={!course.id || !lessonId} onClick={() => setMode("study")} title="Open quizzes and flashcards"><Brain size={18} /><span>Study</span></button>
       <button className={mode === "studio" ? "primary" : ""} data-testid="open-studio" data-deemphasised={!surfaceHasWork.studio} disabled={!course.id || !lessonId} onClick={() => setMode("studio")} title="Open StudyAI Studio"><Sparkles size={18} /><span>Studio</span></button>
       <button className={mode === "concepts" ? "primary" : ""} data-testid="open-concept-graph" data-deemphasised={!surfaceHasWork.concepts} disabled={!course.id} onClick={() => setMode("concepts")} title="Open course concept graph"><Network size={18} /><span>Concepts</span></button>
@@ -714,20 +735,20 @@ const [initialDeckId, setInitialDeckId] = useState<string | undefined>();
     {scienceTool && <ScienceModal initial={scienceTool} close={() => setScienceTool(null)} />}
     {activityLibraryOpen && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><ActivityLibrary courseId={course.id} lessonId={lessonId} onClose={() => setActivityLibraryOpen(false)} onStart={launchActivity} /></Suspense>}
     {tutorMenuOpen && <TutorMenu config={tutorConfig} onToggleContext={() => setTutorContextOpen(!tutorContextOpen)} onClose={() => setTutorMenuOpen(false)} />}
-    {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onOpenSettings={() => { setHelpOpen(false); setSettings(true); }} onOpenCanvas={() => { setHelpOpen(false); setView("Canvas"); }} />}
+    {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onOpenSettings={() => { setHelpOpen(false); setSettings(true); }} onOpenCanvas={() => { setHelpOpen(false); setWorkspaceView("Canvas"); }} />}
     {progressOpen && course.id && <ProgressDialog courseId={course.id} onClose={() => setProgressOpen(false)} />}
-    {searchOpen && <SearchDialog courseId={course.id} onClose={() => setSearchOpen(false)} onOpen={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setView("Lecture"); setSearchOpen(false); }} />}
+    {searchOpen && <SearchDialog courseId={course.id} onClose={() => setSearchOpen(false)} onOpen={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setWorkspaceView("Lecture"); setSearchOpen(false); }} />}
     {flashcardReviewOpen && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><FlashcardReview courseId={course.id} lessonId={lessonId} lessonTitle={lessonTitle} close={() => setFlashcardReviewOpen(false)} /></Suspense>}
-    {mode === "study" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudyStage courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} close={() => setMode("canvas")} onOpenCards={() => setFlashcardReviewOpen(true)} onOpenActivities={() => { setStudyReturn(true); setMode("canvas"); setActivityLibraryOpen(true); }} onOpenSources={() => { setStudyReturn(true); setMode("canvas"); setView("Lecture"); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setView("Lecture"); }} /></Suspense>}
+    {mode === "study" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudyStage courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} close={() => setMode("canvas")} onOpenCards={() => setFlashcardReviewOpen(true)} onOpenActivities={() => { setStudyReturn(true); setMode("canvas"); setActivityLibraryOpen(true); }} onOpenSources={() => { setStudyReturn(true); setMode("canvas"); setWorkspaceView("Lecture"); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setWorkspaceView("Lecture"); }} /></Suspense>}
     {mode === "concepts" && course.id && <Suspense fallback={<ModeSurfaceLoading />}><ConceptGraphView courseId={course.id} courseTitle={course.title}
       close={() => setMode("canvas")}
-      onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setView("Lecture"); }}
+      onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setWorkspaceView("Lecture"); }}
       onPractice={(node) => {
         void prepareCoachTarget({ courseId: course.id, lessonId: node.lessonId ?? "", destination: "study", conceptId: node.id, reason: `Practice ${node.label}`, focus: node.label })
           .then((result) => { if (!result.prepared) setStatus(result.message || `No reviewed question is available for ${node.label} right now.`); });
       }} /></Suspense>}
-    {mode === "studio" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudioSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} initialFocus={coachFocus} initialArtifactId={initialArtifactId} initialDeckId={initialDeckId} close={() => { setMode("canvas"); setCoachFocus(""); setInitialArtifactId(undefined); setInitialDeckId(undefined); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setView("Lecture"); }} /></Suspense>}
-    {mode === "home" && course.id && <HomeSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} prompts={coach.prompts} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenSource={openSource} onRefresh={() => coach.refresh()} onOpenLibrary={() => { setMode("canvas"); setView("Lecture"); }} onGoToday={() => setMode("today")} close={() => setMode("canvas")} />}
+    {mode === "studio" && course.id && lessonId && <Suspense fallback={<ModeSurfaceLoading />}><StudioSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} initialFocus={coachFocus} initialArtifactId={initialArtifactId} initialDeckId={initialDeckId} close={() => { setMode("canvas"); setCoachFocus(""); setInitialArtifactId(undefined); setInitialDeckId(undefined); }} onOpenSource={(sourceRef) => { setOpenDocumentId(undefined); setOpenSourceRef(sourceRef); setOpenSourceKey((key) => key + 1); setMode("canvas"); setWorkspaceView("Lecture"); }} /></Suspense>}
+    {mode === "home" && course.id && <HomeSurface courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} prompts={coach.prompts} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenSource={openSource} onRefresh={() => coach.refresh()} onOpenLibrary={() => { setMode("canvas"); setWorkspaceView("Lecture"); }} onGoToday={() => setMode("today")} close={() => setMode("canvas")} />}
     {mode === "today" && course.id && <TodaySurface prompts={coach.prompts} courseId={course.id} lessonId={lessonId} courseTitle={course.title} lessonTitle={lessonTitle} onPrepare={prepareCoachTarget} onStatus={setTodayNotice} onOpenSource={openSource} onStartQuestion={() => setMode("study")} close={() => setMode("canvas")} />}
     {todayNotice && <div className="today-notice" data-testid="today-status" role="status">{todayNotice}<button type="button" aria-label="Dismiss status" onClick={() => setTodayNotice("")}><X size={14} /></button></div>}
   </div></>;

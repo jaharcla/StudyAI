@@ -23,7 +23,13 @@ export type InfographicDiagram = {
   surfaceAngleDeg?: number;
   forces: Array<{ label: string; components: [number, number]; position?: { x: number; y: number } }>;
 };
-export type InfographicContent = { title: string; objective: string; diagram: InfographicDiagram; sourceRefs: string[] };
+export type InfographicContent = {
+  title: string;
+  objective: string;
+  diagram: InfographicDiagram;
+  evidenceCards?: Array<{ heading: string; text: string; sourceRef: string }>;
+  sourceRefs: string[];
+};
 
 export type AcceptanceDecision = "pending" | "accept" | "correct" | "decline";
 

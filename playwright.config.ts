@@ -24,6 +24,6 @@ export default defineConfig({
   reporter: [["list"], ["json", { outputFile: `${outputDir}/results.json` }]],
   webServer: {
     command: "npm run dev", url: `${config.webOrigin}/api/copilotkit/info`, reuseExistingServer: !process.env.CI, timeout: 120_000,
-    env: { WEB_PORT: webPort, RUNTIME_PORT: String(config.runtimePort), DATA_PORT: String(config.dataPort), AGENT_PORT: String(config.agentPort), STUDYAI_DB: databasePath, STUDYAI_DOCUMENTS: resolve(testData, "documents"), STUDYAI_E2E_PRODUCTION: process.env.STUDYAI_E2E_PRODUCTION ?? "0", LANGGRAPH_DEPLOYMENT_URL: config.langgraphDeploymentUrl },
+    env: { WEB_PORT: webPort, RUNTIME_PORT: String(config.runtimePort), DATA_PORT: String(config.dataPort), AGENT_PORT: String(config.agentPort), STUDYAI_DB: databasePath, STUDYAI_DOCUMENTS: resolve(testData, "documents"), STUDYAI_E2E_PRODUCTION: process.env.STUDYAI_E2E_PRODUCTION ?? "0", LANGGRAPH_DEPLOYMENT_URL: `http://127.0.0.1:${config.agentPort}`, ...(process.env.AI_DIAGNOSTICS === "1" ? { AI_DIAGNOSTICS: "1" } : {}) },
   },
 });

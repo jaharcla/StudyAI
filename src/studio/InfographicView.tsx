@@ -15,6 +15,20 @@ export default function InfographicView({ content, onOpenSource }: { content: In
         <p className="studio-lead">{content.objective}</p>
       </header>
 
+      {content.evidenceCards?.length ? (
+        <section className="studio-infographic-evidence" data-testid="infographic-evidence-cards" aria-label="Source-based key ideas">
+          {content.evidenceCards.map((card) => (
+            <article className="studio-infographic-evidence-card" key={card.sourceRef}>
+              <h4>{card.heading}</h4>
+              <p>{card.text}</p>
+              <button type="button" className="studio-cite surface-provenance" data-testid="citation-chip" onClick={() => onOpenSource(card.sourceRef)}>
+                <Quote size={12} strokeWidth={1.9} aria-hidden="true" /> Open source · {sourceLabel(card.sourceRef)}
+              </button>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <>
       <figure className="studio-figure">
         <svg
           data-testid="infographic-svg"
@@ -85,6 +99,8 @@ export default function InfographicView({ content, onOpenSource }: { content: In
           </section>
         )}
       </div>
+        </>
+      )}
     </article>
   );
 }

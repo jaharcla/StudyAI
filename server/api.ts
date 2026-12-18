@@ -6,7 +6,6 @@ import { extname, basename, resolve, sep } from "node:path";
 import { db } from "./db.js";
 import { createDocumentIntelligenceHandler } from "./document-intelligence/http.js";
 import { reconcileDocumentFiles } from "./document-intelligence/service.js";
-import { parseCanvasDocument } from "../src/canvas/model.js";
 import { initializeDocumentIntelligenceSchema } from "./document-intelligence/schema.js";
 import { migrateLegacyDocuments } from "./document-intelligence/legacy.js";
 import { getStudyAIConfig, LOOPBACK_HOST, rejectUntrustedRequest } from "./config.js";
@@ -29,7 +28,8 @@ import { createLearningActivityHandler } from "./learning/activities/http.js";
 import { createCanvasAnalysisHandler } from "./canvas-analysis/http.js";
 import { initializeCanvasAnalysisStorage } from "./canvas-analysis/storage.js";
 import { createCanvasAnalysisProducerHandler } from "./canvas-analysis/producer.js";
-import { createCanvasPersistenceHandler } from "./canvas-persistence/http.js";
+import { createCanvasActionHandler, createCanvasPersistenceHandler } from "./canvas-persistence/http.js";
+import { ApplicationService } from "./application-service.js";
 import { createCanvasSceneHandler } from "./canvas-intelligence/scene/http.js";
 import { createCanvasRecognitionHandler } from "./canvas-intelligence/recognition/http.js";
 import { warmClipRuntime } from "./canvas-intelligence/recognition/clip.js";
@@ -64,7 +64,7 @@ const requestOrigins = new WeakMap<import("node:http").ServerResponse, string>()
 const json = (res: import("node:http").ServerResponse, status: number, data: unknown) => { res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": requestOrigins.get(res) ?? config.webOrigin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" }); res.end(JSON.stringify(data)); };
 const documentHandler = createDocumentIntelligenceHandler(db, process.env.STUDYAI_DOCUMENTS);
 const learningService = new LearningService(db);
-const learningHandler = createLearningHandler(learningService, resolveAllowedOrigin);
+const learningHandler = createLearningHandler(learningService, resolveAllowedOrigin, db);
 const studioHandler = createStudioHandler(db, learningService, resolveAllowedOrigin);
 const artifactsDir = artifactDataDir();
 const slideDeckHandler = createSlideDeckHandler(db, {
@@ -79,7 +79,9 @@ const activityService = new LearningActivityService(db, learningService);
 const activityHandler = createLearningActivityHandler(activityService, resolveAllowedOrigin);
 const canvasAnalysisHandler = createCanvasAnalysisHandler(db, resolveAllowedOrigin);
 const canvasAnalysisProducerHandler = createCanvasAnalysisProducerHandler(db, resolveAllowedOrigin);
-const canvasPersistenceHandler = createCanvasPersistenceHandler(db, resolveAllowedOrigin, (value) => activityService.validateCanvasSave(value));
+const applicationService = new ApplicationService(db, (value) => activityService.validateCanvasSave(value));
+const canvasActionHandler = createCanvasActionHandler(applicationService, resolveAllowedOrigin);
+const canvasPersistenceHandler = createCanvasPersistenceHandler(db, resolveAllowedOrigin, (value) => activityService.validateCanvasSave(value), applicationService);
 const canvasSceneHandler = createCanvasSceneHandler(db, resolveAllowedOrigin);
 const canvasRecognitionHandler = createCanvasRecognitionHandler(db, resolveAllowedOrigin);
 
@@ -94,6 +96,7 @@ const server = createServer(async (req, res) => {
   if (await slideDeckHandler(req, res)) return;
   if (await documentHandler(req, res)) return;
   if (await canvasRecognitionHandler(req, res)) return;
+  if (await canvasActionHandler(req, res)) return;
   if (await canvasPersistenceHandler(req, res)) return;
   if (await canvasSceneHandler(req, res)) return;
   if (await canvasAnalysisProducerHandler(req, res)) return;
@@ -193,17 +196,9 @@ const server = createServer(async (req, res) => {
     const row = db.prepare("SELECT * FROM canvases WHERE id=? AND course_id=? AND lesson_id=?").get(id, courseId, lessonId);
     return row ? json(res, 200, row) : json(res, 404, { error: "canvas not found" });
   }
-  if (req.method === "POST" && url.pathname === "/api/canvases") {
-    const input = await readJson(req, 20_000_000);
-    if (!input.courseId || !input.lessonId || !input.name || !input.document || typeof input.document !== "object") return json(res, 400, { error: "courseId, lessonId, name, and document are required" });
-    if (!db.prepare("SELECT id FROM lessons WHERE course_id=? AND id=?").get(input.courseId, input.lessonId)) return json(res, 400, { error: "Lesson not found in this course" });
-    parseCanvasDocument(input.document);
-    const id = input.id ?? randomUUID();
-    const existing = db.prepare("SELECT course_id,lesson_id FROM canvases WHERE id=?").get(id) as { course_id: string; lesson_id: string } | undefined;
-    if (existing && (existing.course_id !== input.courseId || existing.lesson_id !== input.lessonId)) return json(res, 409, { error: "Canvas belongs to another course or lesson" });
-    db.prepare("INSERT INTO canvases(id,course_id,lesson_id,name,document,revision) VALUES(?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET name=excluded.name,document=excluded.document,revision=canvases.revision+1,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')").run(id, String(input.courseId), String(input.lessonId), String(input.name).slice(0, 120), JSON.stringify(input.document));
-    return json(res, 200, { id });
-  }
+  // Canvas writes are owned by ApplicationService through /api/canvas-actions;
+  // the revision-aware /api/canvases handler is the only other write path and is
+  // retained for legacy saves. No inline write owns the same board here.
   if (req.method === "DELETE" && url.pathname.startsWith("/api/canvases/")) {
     const id = decodeURIComponent(url.pathname.slice("/api/canvases/".length));
     const result = db.prepare("DELETE FROM canvases WHERE id=? AND course_id=? AND lesson_id=?").run(id, url.searchParams.get("course") ?? "", url.searchParams.get("lesson") ?? "");

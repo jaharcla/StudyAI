@@ -33,6 +33,34 @@ export async function selectCourseOnPage(page: Page, title: string): Promise<voi
   await page.locator(".course-list button.course-item").filter({ hasText: new RegExp(escaped) }).click();
 }
 
+export async function openActivities(page: Page): Promise<void> {
+  await openSurfaceToolsMenu(page);
+  await page.getByTestId("surface-tools").getByRole("button", { name: "Activities", exact: true }).click();
+}
+
+export async function openCanvasTool(page: Page, name: string): Promise<void> {
+  const opener = page.getByRole("button", { name: "Open canvas tools", exact: true });
+  if (await opener.isVisible()) await opener.click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
+export async function openSurfaceToolsMenu(page: Page): Promise<void> {
+  if (await page.getByTestId("surface-tools").isVisible()) return;
+  await page.getByTestId("surface-tools-menu").click();
+}
+
+// Scientific tools moved out of the canvas palette into the shared surface-tools
+// disclosure. Keep one navigation helper so every spec still exercises the dialog.
+export async function openScientificTools(page: Page): Promise<void> {
+  const chemistry = page.getByRole("button", { name: "Chemistry", exact: true });
+  if (await chemistry.isVisible()) {
+    await chemistry.click();
+    return;
+  }
+  await openSurfaceToolsMenu(page);
+  await page.getByTestId("surface-tools").getByRole("button", { name: "Chemistry", exact: true }).click();
+}
+
 export async function drawCarbonDioxide(page: Page, leaveInspectorOpen = true): Promise<void> {
   const closeLewis = page.getByRole("button", { name: "Close Lewis tools", exact: true });
   if (await closeLewis.isVisible()) await closeLewis.click();

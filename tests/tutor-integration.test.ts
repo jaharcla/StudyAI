@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
-import { makeMolecule } from "../src/canvas/model";
+import { makeMolecule, emptyCanvasDocument } from "../src/canvas/model";
 import { pdfFixture } from "./fixtures/document-intelligence.js";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), bindTools: vi.fn(), ollamaOptions: [] as unknown[], groqInvoke: vi.fn(), groqBindTools: vi.fn(), groqBindToolOptions: [] as unknown[], groqOptions: [] as unknown[] }));
@@ -84,6 +84,28 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("answers exact components from the active scientific vector without a provider call", async () => {
+  const boardId = `vector-board-${Date.now()}`;
+  const vector = {
+    id: "vector-1", kind: "vector" as const, x: 0, y: 0, width: 120, height: 60,
+    components: [120, 60, 0] as [number, number, number], units: "units", label: "v",
+    geometry: { tail: { x: 0, y: 0 }, tip: { x: 120, y: -60 }, unitsPerCanvasUnit: 1 },
+  };
+  const document = { ...emptyCanvasDocument(), objects: [vector] };
+  db.prepare("INSERT INTO canvases(id,course_id,lesson_id,name,document,revision) VALUES(?,?,?,?,?,?)")
+    .run(boardId, "chem-120", "lesson-03", "Vector fixture", JSON.stringify(document), 0);
+  const vectorContext = [
+    ...context.slice(0, 2).map((item) => item.description === "StudyAI active scientific canvas objects"
+      ? { ...item, value: { courseId: "chem-120", lessonId: "lesson-03", boardId, objects: [vector] } }
+      : item),
+    { description: "Active canvas scene", value: { scope: { courseId: "chem-120", lessonId: "lesson-03", boardId, revision: 0 }, selected: [], visible: [], nearbyObjects: [] } },
+  ];
+  const result = await graph.invoke({ copilotkit: { context: vectorContext }, messages: [new HumanMessage("Read the vector on my active canvas. State its x and y component values using digits.")] });
+  expect(String(result.messages.at(-1)?.content)).toContain("x = 120");
+  expect(String(result.messages.at(-1)?.content)).toContain("y = 60");
+  expect(mocks.invoke).not.toHaveBeenCalled();
+});
+
 it("retrieves course evidence, canonicalizes real citations and removes invented references", async () => {
   await importDocuments(db, "chem-120", [{ name: "lecture.txt", bytes: Buffer.from("The lecture marker is TUTOR-771.") }], join(folder, "documents"));
   const ref = searchDocuments(db, "chem-120", "TUTOR-771")[0].sourceRef;
@@ -96,6 +118,24 @@ it("retrieves course evidence, canonicalizes real citations and removes invented
   expect(JSON.stringify(mocks.invoke.mock.calls[0][0])).toContain("TUTOR-771");
   expect(JSON.stringify(mocks.invoke.mock.calls[0][0])).not.toContain(molecule.atoms[0].id);
   expect(JSON.stringify(mocks.invoke.mock.calls[0][0])).toContain("Carbon dioxide");
+});
+
+it("uses retrieved course evidence instead of claiming it cannot access course notes", async () => {
+  db.prepare("INSERT INTO courses VALUES(?,?,?,?)").run("grounding-course", "Grounding test course", "Grounding fixture", "#abcdef");
+  db.prepare("INSERT INTO lessons VALUES(?,?,?)").run("grounding-lesson", "grounding-course", "Grounding test lesson");
+  const groundingContext = [{ description: context[0].description, value: { courseId: "grounding-course", lessonId: "grounding-lesson" } }];
+  const marker = `GROUNDING-${Date.now()}`;
+  const filename = `grounding-${Date.now()}.txt`;
+  const excerpt = `The course defines active recall as retrieving information from memory rather than rereading. The unique marker is ${marker}.`;
+  await importDocuments(db, "grounding-course", [{ name: filename, bytes: Buffer.from(excerpt) }], join(folder, "documents"));
+  const prompt = `Explain active recall from my course notes and include ${marker}.`;
+  const hit = searchDocuments(db, "grounding-course", prompt)[0];
+  expect(hit).toBeDefined();
+  mocks.invoke.mockResolvedValue(new AIMessage("I don't have access to your course notes. Please upload them."));
+  const result = await graph.invoke({ copilotkit: { context: groundingContext }, messages: [new HumanMessage(prompt)] });
+  expect(String(result.messages.at(-1)?.content)).toContain(excerpt);
+  expect(String(result.messages.at(-1)?.content)).toContain(`[${filename} · document text](#studyai-citation=${encodeURIComponent(hit.sourceRef)})`);
+  expect(String(result.messages.at(-1)?.content)).not.toContain("don't have access");
 });
 
 it("links the single retrieved source when the student asks for a citation", async () => {
@@ -119,6 +159,12 @@ it("returns an exact requested string without retrieval or citation additions", 
 
   expect(result.messages.at(-1)?.content).toBe("STUDYAI-GROQ-CONNECTED");
   expect(boundToolNames(mocks.bindTools.mock.calls)).not.toContain("search_course_documents");
+});
+
+it("explains that the student needs to enter a question instead of silently ignoring blank input", async () => {
+  const result = await graph.invoke({ copilotkit: { context }, messages: [new HumanMessage("   ")] });
+  expect(String(result.messages.at(-1)?.content)).toMatch(/type|enter|write/i);
+  expect(mocks.invoke).not.toHaveBeenCalled();
 });
 
 it("skips course retrieval for greetings even when matching documents exist", async () => {
@@ -616,6 +662,18 @@ it("rejects Groq before invocation when one bounded call exceeds the request cos
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
 
+it("explains when a provider rejects the configured model", async () => {
+  process.env.TUTOR_PROVIDER = "ollama";
+  mocks.invoke.mockRejectedValueOnce(new Error("400 Model hy4-flash-free isn't included in OpenCode Go."));
+
+  const result = await graph.invoke({ copilotkit: { context: [...context, { description: "StudyAI selected model", value: { model: "hy4-flash-free" } }] }, messages: [new HumanMessage("Explain how vectors work.")] });
+  const reply = String(result.messages.at(-1)?.content);
+
+  expect(reply).toContain("hy4-flash-free");
+  expect(reply).toMatch(/model.*unavailable|not available/i);
+  expect(reply).toMatch(/settings|configuration|supported model/i);
+  expect(mocks.invoke).toHaveBeenCalledTimes(1);
+});
 afterAll(() => {
   db.close();
   rmSync(folder, { recursive: true, force: true });

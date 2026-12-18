@@ -4,7 +4,7 @@ import { mkdir, writeFile, unlink, readFile, readdir, realpath, rename, rm, stat
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import type Database from "better-sqlite3";
 import { chunkUnits } from "./chunk.js";
-import { extractDocument } from "./extract.js";
+import { extractDocument, type PageOCR } from "./extract.js";
 import { initializeDocumentIntelligenceSchema } from "./schema.js";
 import type { ImportFile, SourceReference } from "./types.js";
 
@@ -36,7 +36,7 @@ export function parseSourceReference(value: string): SourceReference {
   return { documentId: decodeURIComponent(match[1]), unitType: match[2] as SourceReference["unitType"], unitNumber: Number(match[3]), chunkIndex: Number(match[4]) };
 }
 
-export async function importDocuments(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents"): Promise<Array<{ id: string; title: string; unitCount: number; chunkCount: number }>> {
+export async function importDocuments(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents", pageOCR?: PageOCR): Promise<Array<{ id: string; title: string; unitCount: number; chunkCount: number }>> {
   if (!courseId || courseId.length > 120) throw new Error("A valid courseId is required.");
   if (!Array.isArray(files) || !files.length || files.length > MAX_BATCH_FILES) throw new Error(`Choose between 1 and ${MAX_BATCH_FILES} files.`);
   const totalBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
@@ -52,7 +52,7 @@ export async function importDocuments(db: Database.Database, courseId: string, f
     const contentHash = createHash("sha256").update(file.bytes).digest("hex");
     const duplicate = db.prepare("SELECT id,title FROM di_documents WHERE course_id=? AND content_hash=?").get(courseId, contentHash) as { id: string; title: string } | undefined;
     if (duplicate) throw Object.assign(new Error("Duplicate of " + duplicate.title + "."), { code: "DUPLICATE_DOCUMENT", existing: duplicate });
-    const extracted = await extractDocument(filename, file.bytes);
+    const extracted = await extractDocument(filename, file.bytes, pageOCR);
     const chunks = chunkUnits(extracted.units);
     if (!chunks.length) throw new Error(`${filename} contains no indexable text.`);
     return { file, filename, extracted, chunks, contentHash, id: randomUUID() };
@@ -97,7 +97,7 @@ export function searchDocuments(db: Database.Database, courseId: string, query: 
   const terms = query.replace(/["*:^(){}[\]]/g, " ").trim().split(/\s+/).filter(Boolean).slice(0, 20).map((part) => `"${part.replace(/"/g, '""')}"`).join(" OR ");
   if (!terms || !courseId) return [];
   const rows = db.prepare(`SELECT c.document_id AS documentId, d.title, d.filename, c.unit_type AS unitType, c.unit_number AS unitNumber,
-    c.chunk_index AS chunkIndex, snippet(di_chunk_search,0,'','','…',28) AS excerpt, bm25(di_chunk_search) AS score
+    c.chunk_index AS chunkIndex, c.content AS excerpt, bm25(di_chunk_search) AS score
     FROM di_chunk_search JOIN di_chunks c ON c.id=di_chunk_search.rowid JOIN di_documents d ON d.id=c.document_id
     WHERE di_chunk_search MATCH ? AND c.course_id=? ORDER BY score LIMIT ?`).all(terms, courseId, Math.max(1, Math.min(50, limit))) as Array<Omit<DocumentSearchResult, "sourceRef">>;
   return rows.map((row) => ({ ...row, sourceRef: makeSourceReference({ documentId: row.documentId, unitType: row.unitType as SourceReference["unitType"], unitNumber: row.unitNumber, chunkIndex: row.chunkIndex }) }));
@@ -111,7 +111,7 @@ export function getDocumentLocation(db: Database.Database, sourceRef: string, co
     WHERE c.document_id=? AND c.unit_type=? AND c.unit_number=? AND c.chunk_index=? AND c.course_id=?`).get(ref.documentId, ref.unitType, ref.unitNumber, ref.chunkIndex, courseId) as ReturnType<typeof getDocumentLocation>;
 }
 
-export async function importDocumentsIndividually(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents"): Promise<ImportFileResult[]> {
+export async function importDocumentsIndividually(db: Database.Database, courseId: string, files: ImportFile[], storageRoot = "data/documents", pageOCR?: PageOCR): Promise<ImportFileResult[]> {
   initializeDocumentIntelligenceSchema(db);
   if (!courseId || courseId.length > 120) throw new Error("A valid courseId is required.");
   if (!Array.isArray(files) || !files.length || files.length > MAX_BATCH_FILES) throw new Error("Choose between 1 and " + MAX_BATCH_FILES + " files.");
@@ -120,7 +120,7 @@ export async function importDocumentsIndividually(db: Database.Database, courseI
   const results: ImportFileResult[] = [];
   for (const file of files) {
     try {
-      const [document] = await importDocuments(db, courseId, [file], storageRoot);
+      const [document] = await importDocuments(db, courseId, [file], storageRoot, pageOCR);
       results.push({ status: "imported", fileName: file.name, document });
     } catch (error) {
       const value = error as { code?: string; existing?: { id: string; title: string } };

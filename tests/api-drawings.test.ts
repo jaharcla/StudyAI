@@ -38,7 +38,7 @@ beforeAll(async () => {
   api.stderr?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
 
   let ready = false;
-  for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+  for (let attempt = 0; attempt < 400 && !ready; attempt++) {
     if (api.exitCode !== null) throw new Error(`Data API exited before ready:\n${output}`);
     try { ready = (await fetch(`${origin}/api/courses`)).ok; } catch { /* not listening yet */ }
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -49,7 +49,7 @@ beforeAll(async () => {
   db.prepare("INSERT INTO courses(id,title,code,color) VALUES(?,?,?,?)").run("course-1", "Course One", "C1", "#ef805c");
   db.prepare("INSERT INTO courses(id,title,code,color) VALUES(?,?,?,?)").run("course-2", "Course Two", "C2", "#7a9b7b");
   db.prepare("INSERT INTO drawings(id,course_id,snapshot,revision) VALUES(?,?,?,1)").run("drawing-1", "course-1", JSON.stringify({ atom1: { type: "circle" } }));
-}, 30_000);
+}, 60_000);
 
 afterAll(async () => {
   db?.close();

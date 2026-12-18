@@ -23,6 +23,50 @@ export type PhysicsIssueCode =
   | "missing_gravity"
   | "missing_normal_force";
 
+/** Bumped only when the deterministic analyzer rules change; stored with misconception evidence. */
+export const FBD_ANALYZER_VERSION = 1;
+
+/**
+ * Deterministic issue-to-concept mapping. Only error-severity issues are validated
+ * misconceptions; warnings and informational issues never change mastery.
+ */
+export const PHYSICS_MISCONCEPTION_MAP: Record<PhysicsIssueCode, {
+  concept: string;
+  severity: "error" | "warning" | "info";
+  feedback: string;
+}> = {
+  normal_not_perpendicular: {
+    concept: "Normal force direction",
+    severity: "error",
+    feedback: "The normal force must point perpendicular to the surface. Check the arrow against the surface angle.",
+  },
+  gravity_not_downward: {
+    concept: "Gravity direction",
+    severity: "error",
+    feedback: "Weight always points straight down, no matter how the surface is tilted.",
+  },
+  friction_not_parallel: {
+    concept: "Friction direction",
+    severity: "error",
+    feedback: "Friction acts parallel to the contact surface, opposite the sliding or intended motion.",
+  },
+  unbalanced_normal_force: {
+    concept: "Normal force equilibrium",
+    severity: "error",
+    feedback: "For an object resting on the surface, the perpendicular forces should balance.",
+  },
+  missing_gravity: {
+    concept: "Weight in a free-body diagram",
+    severity: "error",
+    feedback: "A free-body diagram needs a weight arrow pointing downward from the object.",
+  },
+  missing_normal_force: {
+    concept: "Normal force in a free-body diagram",
+    severity: "error",
+    feedback: "A free-body diagram needs a normal force arrow perpendicular to the surface.",
+  },
+};
+
 export type PhysicsIssue = {
   severity: "error" | "warning" | "info";
   code: PhysicsIssueCode;
@@ -204,6 +248,15 @@ export function analyzePhysicsFreeBodyDiagram(options: {
   const perpendicularBalanced = Math.abs(netForcePerpendicular) <= forceTolerance;
   const parallelBalanced = Math.abs(netForceParallel) <= forceTolerance;
   const isEquilibrium = perpendicularBalanced && parallelBalanced;
+  const hasGravity = forces.some((force) => force.role === "gravity");
+  const hasNormal = forces.some((force) => force.role === "normal");
+
+  if (!hasGravity) issues.push({ severity: "error", code: "missing_gravity", message: "The free-body diagram is missing a downward weight (gravity) force." });
+  if (!hasNormal) issues.push({ severity: "error", code: "missing_normal_force", message: "The free-body diagram is missing a normal force perpendicular to the contact surface." });
+  if (hasGravity && hasNormal && !perpendicularBalanced) {
+    issues.push({ severity: "error", code: "unbalanced_normal_force", message: "If the object is resting on the surface, its net perpendicular force should be zero." });
+  }
+
 
   const isValid = issues.length === 0;
 

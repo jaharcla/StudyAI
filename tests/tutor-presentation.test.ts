@@ -149,6 +149,13 @@ describe("Tutor response hygiene", () => {
     expect(presentTutorResponse("near q:shape:mw877vh004pyqs", []).answer).toBe("near the referenced canvas item");
     expect(presentTutorResponse("near q:shape:mw877vh004pyqs", [], { redactCanvasIds: false }).answer).toBe("near q:shape:mw877vh004pyqs");
   });
+
+  it("uses the human display name when a canvas ref is known", () => {
+    const names = new Map([["q:shape:mw877vh004pyqs", "Force arrow"]]);
+    expect(presentTutorResponse("near q:shape:mw877vh004pyqs", [], { canvasNames: names }).answer).toBe("near Force arrow");
+    // Unknown refs stay safely redacted rather than leaking a raw id.
+    expect(presentTutorResponse("near q:shape:unknown", [], { canvasNames: names }).answer).toBe("near the referenced canvas item");
+  });
 });
 
 describe("Tutor semantic canvas context", () => {

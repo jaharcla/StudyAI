@@ -184,6 +184,27 @@ describe("Physics Rules Analyzer (Free-Body Diagrams and Incline Mechanics)", ()
     expect(result.balance.isEquilibrium).toBe(true);
   });
 
+  it("detects gravity that points up instead of down", () => {
+    const result = analyzePhysicsFreeBodyDiagram({ objects: [
+      { id: "w-wrong", kind: "force", x: 0, y: 0, width: 10, height: 50, components: [0, 100, 0], units: "N", label: "W", geometry: { tail: { x: 0, y: 0 }, tip: { x: 0, y: -100 }, unitsPerCanvasUnit: 1 } },
+    ] });
+    expect(result.issues.map((issue) => issue.code)).toContain("gravity_not_downward");
+  });
+
+  it("detects when a free-body diagram omits gravity or the normal force", () => {
+    const result = analyzePhysicsFreeBodyDiagram({ objects: [] });
+    expect(result.issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["missing_gravity", "missing_normal_force"]));
+  });
+
+  it("detects perpendicular force imbalance when gravity and normal are both present", () => {
+    const objects: ScientificObject[] = [
+      { id: "w", kind: "force", x: 0, y: 0, width: 10, height: 50, components: [0, -100, 0], units: "N", label: "W", geometry: { tail: { x: 0, y: 0 }, tip: { x: 0, y: 100 }, unitsPerCanvasUnit: 1 } },
+      { id: "n", kind: "force", x: 0, y: 0, width: 10, height: 50, components: [0, 60, 0], units: "N", label: "F_N", geometry: { tail: { x: 0, y: 0 }, tip: { x: 0, y: -60 }, unitsPerCanvasUnit: 1 } },
+    ];
+    const result = analyzePhysicsFreeBodyDiagram({ objects });
+    expect(result.issues.map((issue) => issue.code)).toContain("unbalanced_normal_force");
+  });
+
   it("detects friction pointing in an arbitrary non-parallel direction", () => {
     const objects: ScientificObject[] = [
       {

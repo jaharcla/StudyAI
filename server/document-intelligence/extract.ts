@@ -1,25 +1,81 @@
 import { inflateRawSync } from "node:zlib";
 import { posix as pathPosix } from "node:path";
+import type { PDFPageProxy } from "pdfjs-dist";
 import type { ExtractedDocument, ExtractedUnit } from "./types.js";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 80 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 2000;
 
-export async function extractDocument(name: string, input: Uint8Array): Promise<ExtractedDocument> {
+/** Bounds for scanned-page OCR (@napi-rs/canvas + the existing vision provider chain). */
+export const SCANNED_PDF_MAX_PAGES = 20;
+export const SCANNED_PDF_MAX_IMAGE_BYTES = 40 * 1024 * 1024;
+const SCANNED_PDF_RENDER_SCALE = 1.5;
+
+/** OCR page text from a rendered PDF page. Injectable so tests never call a provider. */
+export type PageOCR = (base64: string) => Promise<string>;
+
+async function renderPageToPng(page: PDFPageProxy): Promise<{ base64: string; bytes: number }> {
+  const { createCanvas } = await import("@napi-rs/canvas");
+  const viewport = page.getViewport({ scale: SCANNED_PDF_RENDER_SCALE });
+  // Cap the long edge so a large scan cannot blow the render or prompt budget.
+  const longest = Math.max(viewport.width, viewport.height);
+  const scale = longest > 1600 ? 1600 / longest : 1;
+  const width = Math.max(1, Math.floor(viewport.width * scale));
+  const height = Math.max(1, Math.floor(viewport.height * scale));
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext("2d");
+  const renderViewport = page.getViewport({ scale: SCANNED_PDF_RENDER_SCALE * scale });
+  // @napi-rs/canvas implements the 2D context API pdfjs renders into; its type
+  // omits a few browser-only DOM members, so narrow the seam at this call only.
+  await page.render({ canvas: canvas as unknown as HTMLCanvasElement, canvasContext: context as unknown as CanvasRenderingContext2D, viewport: renderViewport }).promise;
+  const png = await canvas.encode("png");
+  return { base64: png.toString("base64"), bytes: png.byteLength };
+}
+
+/**
+ * Fill pages that have no text layer by rendering them and calling the injected OCR.
+ * The OCR function is the only provider seam; it must never route to Groq (policy).
+ */
+async function ocrMissingPages(pdf: { numPages: number; getPage: (n: number) => Promise<Parameters<typeof renderPageToPng>[0]> }, units: ExtractedUnit[], ocr: PageOCR): Promise<void> {
+  let attempted = 0;
+  let renderedBytes = 0;
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    if (units.some((unit) => unit.type === "page" && unit.number === pageNumber)) continue;
+    if (attempted >= SCANNED_PDF_MAX_PAGES) throw new Error(`Scanned PDF exceeds the ${SCANNED_PDF_MAX_PAGES}-page OCR limit.`);
+    attempted++;
+    const page = await pdf.getPage(pageNumber);
+    const rendered = await renderPageToPng(page);
+    renderedBytes += rendered.bytes;
+    if (renderedBytes > SCANNED_PDF_MAX_IMAGE_BYTES) throw new Error("Scanned PDF OCR image budget exceeded (40 MB).");
+    const text = normalize(await ocr(rendered.base64));
+    if (text) units.push({ type: "page", number: pageNumber, text });
+  }
+  units.sort((a, b) => a.number - b.number);
+}
+
+export async function extractDocument(name: string, input: Uint8Array, pageOCR: PageOCR = defaultPageOCR): Promise<ExtractedDocument> {
   if (input.byteLength > MAX_FILE_BYTES) throw new Error("File exceeds the 20 MB limit.");
   const ext = extension(name);
   if (ext === ".txt") {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(input).replace(/^\uFEFF/, "");
     return { units: [{ type: "text", number: 1, text: normalize(text) }] };
   }
-  if (ext === ".pdf") return extractPdf(input);
+  if (ext === ".pdf") return extractPdf(input, pageOCR);
   if (ext === ".docx") return extractDocx(input);
   if (ext === ".pptx") return extractPptx(input);
   throw new Error("Supported formats are PDF, DOCX, PPTX, and TXT.");
 }
 
-async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
+async function defaultPageOCR(base64: string): Promise<string> {
+  // canvasOCR resolves through the configured vision chain (opencode-go,
+  // openrouter, gemini by policy). No Groq provider or key is used.
+  const { canvasOCR } = await import("../canvas-intelligence/groq.js");
+  const result = await canvasOCR({ base64, mimeType: "image/png", profile: "general" });
+  return result.items.map((item) => item.text).join(" ");
+}
+
+async function extractPdf(bytes: Uint8Array, pageOCR: PageOCR): Promise<ExtractedDocument> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false }).promise;
   try {
@@ -33,6 +89,11 @@ async function extractPdf(bytes: Uint8Array): Promise<ExtractedDocument> {
       extractedBytes += Buffer.byteLength(text);
       if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw new Error("Extracted PDF text exceeds the 80 MB limit.");
       if (text) units.push({ type: "page", number: pageNumber, text });
+    }
+    if (!units.length) {
+      // Image-only PDF: render each page and read it through the configured
+      // vision chain (never Groq) before declaring the document unreadable.
+      await ocrMissingPages(pdf, units, pageOCR);
     }
     if (!units.length) throw new Error("No extractable text was found in the PDF; it may be a scanned or image-only document, which cannot be indexed.");
     const metadata = await pdf.getMetadata();

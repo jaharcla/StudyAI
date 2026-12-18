@@ -90,6 +90,8 @@ export type InfographicContent = {
   title: string;
   objective: string;
   diagram: InfographicDiagram;
+  /** Exact, source-linked course passages rendered as visual cards when no validated diagram exists. */
+  evidenceCards?: Array<{ heading: string; text: string; sourceRef: string }>;
   sourceRefs: string[];
 };
 

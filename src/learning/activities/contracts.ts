@@ -126,7 +126,7 @@ export const LearningEventSchema = z.object({
   conceptId: id,
   taskId: id,
   sourceRefs: z.array(z.object({ sourceRef: id, title: z.string().trim().min(1).max(240), excerpt: z.string().trim().min(1).max(3_000) }).strict()).min(1).max(10),
-  canvas: z.object({ id, revision: z.number().int().positive() }).strict(),
+  canvas: z.object({ id, revision: z.number().int().nonnegative() }).strict(),
   outcome: z.object({
     checkerId: id,
     checkerVersion: z.number().int().positive(),

@@ -152,13 +152,13 @@ export const artifactBriefSchema = z.object({
       title: z.string().min(1).max(120),
       forces: z.array(z.object({
         label: z.string().min(1).max(60),
-        components: z.tuple([z.number(), z.number()]),
+        components: z.array(z.number()).length(2),
         position: z.object({ x: z.number(), y: z.number() }).strict().optional(),
       })).min(1).max(8).optional(),
       expression: z.string().min(1).max(500).optional(),
-      xRange: z.tuple([z.number(), z.number()]).optional(),
+      xRange: z.array(z.number()).length(2).optional(),
       vector: z.object({
-        components: z.tuple([z.number(), z.number(), z.number()]),
+        components: z.array(z.number()).length(3),
         units: z.string().min(1).max(40).optional(),
         label: z.string().max(120).optional(),
       }).optional(),

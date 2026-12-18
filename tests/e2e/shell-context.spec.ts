@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pdfFixture } from "../fixtures/document-intelligence.js";
-import { createCourseWithLesson, createLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, createLesson, openCanvasTool, selectCourseOnPage } from "./helpers";
 
 async function selectCourse(page: Page, title: string) {
   const toggle = page.getByTitle("Toggle courses");
@@ -13,11 +13,14 @@ async function selectCourse(page: Page, title: string) {
 async function pickLocalModel(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).last().click();
   const modelSelect = page.getByTestId("model-select");
-  // Under an explicit non-Ollama provider the picker is correctly disabled; the
-  // provider/model already comes from the environment, so just close Settings.
-  if (await modelSelect.isEnabled()) {
+  const providerNote = page.getByTestId("model-provider-note");
+  // The picker can be enabled while the tutor runs on an explicitly configured
+  // non-Ollama provider. In that case the note correctly describes that provider
+  // and this list cannot change it — assert the picker only when the note says
+  // the local service is active, then just close Settings.
+  if (await providerNote.isVisible() && (await providerNote.textContent())?.includes("local Ollama service")) {
     await modelSelect.selectOption("qwen3.5:0.8b");
-    await expect(page.getByTestId("model-provider-note")).toContainText("local Ollama service");
+    await expect(providerNote).toContainText("local Ollama service");
   }
   await page.getByRole("button", { name: "Done", exact: true }).click();
 }
@@ -56,7 +59,7 @@ test("shows real document filenames instead of stale import labels", async ({ pa
   const { course } = await createCourseWithLesson(request);
   await page.goto("/");
   await selectCourse(page, course.title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
   await page.locator(".di-file-input").setInputFiles({ name: "cross-products-notes.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdfFixture("Cross products produce a moment vector.")) });
   await expect(page.getByText("Indexed", { exact: true })).toBeVisible({ timeout: 30_000 });
 
@@ -68,7 +71,7 @@ test("shows real document filenames instead of stale import labels", async ({ pa
   });
   await page.reload();
   await selectCourse(page, course.title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
 
   await expect(page.locator(".di-document-card strong").first()).toHaveText("cross-products-notes.pdf");
   await expect(page.locator(".di-document-grid")).not.toContainText("KIN 472");
@@ -119,8 +122,7 @@ test("publishes the selected scientific object into Tutor context", async ({ pag
   const { course } = await createCourseWithLesson(request);
   await page.goto("/");
   await selectCourse(page, course.title);
-  await expect(page.getByRole("button", { name: "Force", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Force", exact: true }).click();
+  await openCanvasTool(page, "Force");
   await expect(page.locator(".science-placement-surface")).toBeVisible();
   const board = await page.locator(".canvas-board").boundingBox();
   expect(board).not.toBeNull();

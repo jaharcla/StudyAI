@@ -1,0 +1,12 @@
+﻿{
+    "pass":  "pass2",
+    "mode":  "dataset",
+    "started":  "2026-11-26T09:32:08.2355762Z",
+    "finished":  "2026-11-26T09:32:48.3067554Z",
+    "completed":  [
+                      "tests/e2e/canvas-dataset-benchmark.spec.ts"
+                  ],
+    "failures":  [
+
+                 ]
+}

@@ -48,6 +48,18 @@ async function contrastOf(locator: import("@playwright/test").Locator): Promise<
   });
 }
 
+test("opens the source pane by default when the active course has indexed materials", async ({ page }) => {
+  const { course } = await createCourseWithLesson(page.request, `Cohesion sources ${Date.now()}`, "Source-backed lesson");
+  await page.request.post("/api/documents", {
+    data: { courseId: course.id, name: "first-reading.txt", content: "A useful course reading for this lesson." },
+  });
+  await openCourse(page, course.title);
+
+  await expect(page.locator(".app-shell")).toHaveClass(/view-lecture/);
+  await expect(page.getByRole("button", { name: "first-reading.txt" })).toBeVisible();
+});
+
+
 test("shared chrome gives every surface one header with back and close", async ({ page }) => {
   const { course } = await createCourseWithLesson(page.request, `Cohesion ${Date.now()}`, "Cohesion lesson");
   await openCourse(page, course.title);
@@ -296,4 +308,17 @@ test("Escape and the return chip restore the study session", async ({ page }) =>
   await chip.click();
   await expect(stage).toBeVisible();
   await expect(chip).toHaveCount(0);
+});
+
+test("first open explains the workspace, and Lecture stays one click away", async ({ page }) => {
+  const { course } = await createCourseWithLesson(page.request, `Orientation ${Date.now()}`, "First open");
+  await openCourse(page, course.title);
+  const empty = page.getByTestId("canvas-empty-state");
+  await expect(empty).toBeVisible();
+  await expect(empty).toContainText("Your PDF is under Lecture");
+  await expect(empty).toContainText("ask the tutor on the right");
+  await expect(empty.getByRole("button")).toHaveCount(1);
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
+  await expect(page.locator(".lecture-pane")).toBeVisible();
+  await expect(page.locator(".view-switch .current")).toContainText("PDF");
 });

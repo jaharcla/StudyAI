@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createCourseWithLesson, selectCourseOnPage } from "./helpers";
+import { createCourseWithLesson, openCanvasTool, selectCourseOnPage } from "./helpers";
 
 async function status(page: import("@playwright/test").Page, url: string) {
   try { return (await page.request.get(url, { timeout: 1000 })).status(); } catch { return 0; }
@@ -16,7 +16,7 @@ test("Copilot proposes a Quickdraw edit without replacing scientific canvas obje
 
   const board = page.locator(".canvas-board");
   await expect(board).toBeVisible();
-  await page.getByRole("button", { name: "Equation", exact: true }).click();
+  await openCanvasTool(page, "Equation");
   const bounds = (await board.boundingBox())!;
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   await expect(page.locator('[data-kind="equation"]')).toHaveCount(1);

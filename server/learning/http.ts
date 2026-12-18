@@ -1,7 +1,18 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ZodError } from "zod";
+import type Database from "better-sqlite3";
+import { z, ZodError } from "zod";
+import { analyzePhysicsFreeBodyDiagram, FBD_ANALYZER_VERSION, PHYSICS_MISCONCEPTION_MAP, type PhysicsIssueCode } from "../../src/canvas/physics.js";
+import { parseCanvasDocument } from "../../src/canvas/model.js";
 import { CardInputSchema, PracticeAnswerSchema, RateCardSchema, ReviewedQuestionSchema } from "./contracts.js";
 import { LearningService } from "./service.js";
+
+const CanvasCheckSchema = z.object({
+  courseId: z.string().min(1).max(512),
+  lessonId: z.string().min(1).max(512),
+  boardId: z.string().min(1).max(512),
+  expectedRevision: z.number().int().nonnegative(),
+  surfaceAngleDeg: z.number().min(-180).max(180).optional(),
+}).strict();
 
 const FIELD_LABELS: Record<string, string> = {
   courseId: "Course", lessonId: "Lesson", concept: "Concept", prompt: "Prompt",
@@ -17,7 +28,7 @@ function validationMessage(error: ZodError): string {
   return labels.length ? `Check ${labels.join(", ")} and try again.` : "Check the form and try again.";
 }
 
-export function createLearningHandler(service: LearningService, origin: string | ((req: IncomingMessage) => string) = "http://127.0.0.1:5173") {
+export function createLearningHandler(service: LearningService, origin: string | ((req: IncomingMessage) => string) = "http://127.0.0.1:5173", database?: Database.Database) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const requestOrigin = typeof origin === "function" ? origin(req) : origin;
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -80,6 +91,74 @@ export function createLearningHandler(service: LearningService, origin: string |
       }
       if (req.method === "POST" && url.pathname === "/api/study/practice-answer") {
         send(200, service.recordPracticeAnswer(PracticeAnswerSchema.parse(JSON.parse(await readBody(req)))));
+        return true;
+      }
+      if (req.method === "POST" && url.pathname === "/api/study/canvas-check" && database) {
+        const input = CanvasCheckSchema.parse(JSON.parse(await readBody(req)));
+        const row = database.prepare("SELECT document,revision FROM canvases WHERE id=? AND course_id=? AND lesson_id=?")
+          .get(input.boardId, input.courseId, input.lessonId) as { document: string; revision: number } | undefined;
+        if (!row) { send(404, { error: "This board is not available." }); return true; }
+        if (row.revision !== input.expectedRevision) {
+          send(409, { error: "The board changed. Check the current diagram.", currentRevision: row.revision });
+          return true;
+        }
+        const document = parseCanvasDocument(typeof row.document === "string" ? JSON.parse(row.document) : row.document);
+        const analysis = analyzePhysicsFreeBodyDiagram({ objects: document.objects, surfaceAngleDeg: input.surfaceAngleDeg });
+        const issues = analysis.issues.filter((item) => item.severity === "error").flatMap((issue) => {
+          const mapping = PHYSICS_MISCONCEPTION_MAP[issue.code];
+          if (!mapping || mapping.severity !== "error") return [];
+          const result = service.recordCanvasMisconception({
+            courseId: input.courseId, lessonId: input.lessonId, boardId: input.boardId,
+            revision: input.expectedRevision, issueCode: issue.code, concept: mapping.concept,
+            message: issue.message, objectIds: issue.targetId ? [issue.targetId] : [],
+            analyzerVersion: FBD_ANALYZER_VERSION, document,
+          });
+          return [{
+            code: issue.code, concept: mapping.concept, feedback: mapping.feedback,
+            nextPractice: `Practice ${mapping.concept}`, duplicate: result.duplicate, evidenceId: result.evidenceId,
+          }];
+        });
+        const currentCodes = new Set(issues.map((issue) => issue.code));
+        const priorErrors = database.prepare(`SELECT id,details_json FROM learning_events
+          WHERE course_id=? AND lesson_id=? AND canvas_id=? AND checker_id='physics-fbd' AND outcome_status='incorrect'`)
+          .all(input.courseId, input.lessonId, input.boardId) as Array<{ id: string; details_json: string | null }>;
+        const corrections: Array<{ code: PhysicsIssueCode; concept: string; feedback: string }> = [];
+        for (const prior of priorErrors) {
+          if (!prior.details_json) continue;
+          let details: { issueCode?: unknown; objectIds?: unknown };
+          try { details = JSON.parse(prior.details_json) as typeof details; } catch { continue; }
+          const code = details.issueCode;
+          if (typeof code !== "string" || currentCodes.has(code as PhysicsIssueCode) || !(code in PHYSICS_MISCONCEPTION_MAP)) continue;
+          const correctedId = `${prior.id}:corrected`;
+          if (database.prepare("SELECT 1 FROM learning_events WHERE id=?").get(correctedId)) continue;
+          const mapping = PHYSICS_MISCONCEPTION_MAP[code as PhysicsIssueCode];
+          const objectIds = Array.isArray(details.objectIds) ? details.objectIds.filter((id): id is string => typeof id === "string") : [];
+          service.recordCanvasMisconception({
+            courseId: input.courseId, lessonId: input.lessonId, boardId: input.boardId,
+            revision: input.expectedRevision, issueCode: code, concept: mapping.concept,
+            message: `The previous ${mapping.concept} issue is no longer present on this checked revision.`,
+            objectIds, analyzerVersion: FBD_ANALYZER_VERSION, document, corrected: true,
+          });
+          corrections.push({ code: code as PhysicsIssueCode, concept: mapping.concept, feedback: `Fixed: ${mapping.feedback}` });
+        }
+        if (!issues.length && corrections.length) {
+          send(200, { status: "corrected", duplicate: false, issues: [], corrections, feedback: corrections.map((item) => item.feedback).join(" ") });
+          return true;
+        }
+        if (!issues.length) {
+          send(200, { status: "no_validated_misconception", feedback: "No checked physics error was found on this board revision. Nothing was changed in your mastery.", issues: [], corrections: [] });
+          return true;
+        }
+        const duplicate = issues.every((issue) => issue.duplicate);
+        send(200, {
+          status: duplicate ? "duplicate" : "recorded", duplicate,
+          issueCount: issues.length, issues,
+          concept: issues.map((issue) => issue.concept).join(" · "),
+          feedback: [...issues.map((issue) => issue.feedback), ...corrections.map((issue) => issue.feedback)].join(" "),
+          nextPractice: issues.map((issue) => issue.nextPractice).join(" · "),
+          corrections,
+          revision: input.expectedRevision,
+        });
         return true;
       }
       return false;

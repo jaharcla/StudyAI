@@ -12,7 +12,7 @@ test("imports a PDF, retrieves its fact in the tutor, and opens its page citatio
   const { course } = await createCourseWithLesson(request);
   await page.goto("/");
   await selectCourseOnPage(page, course.title);
-  await page.getByRole("button", { name: "Lecture", exact: true }).click();
+  await page.getByRole("button", { name: "PDF", exact: true }).click();
 
   const input = page.locator(".di-file-input");
   await input.setInputFiles({ name: "citation-proof.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdfFixture("The assigned alloy code is ZORBIUM-417.")) });

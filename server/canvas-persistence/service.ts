@@ -4,13 +4,22 @@ import { z } from "zod";
 import { parseCanvasDocument } from "../../src/canvas/model.js";
 import { stableJson } from "../../src/canvas/stable-json.js";
 
-const saveCanvasSchema = z.object({
+export const canvasActionIntentSchema = z.enum([
+  "canvas_save", "tutor_proposal", "quickdraw_proposal", "object_proposal",
+  "artifact_proposal", "physics_correction", "activity_change", "misconception_check",
+]);
+export const canvasActionSourceSchema = z.enum(["student", "tutor", "analyzer", "activity"]);
+
+export const saveCanvasSchema = z.object({
   id: z.string().min(1).max(512).optional(),
   courseId: z.string().min(1).max(512),
   lessonId: z.string().min(1).max(512),
   name: z.string().trim().min(1).max(120),
   document: z.unknown(),
   expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  actionId: z.string().min(1).max(256).optional(),
+  intent: canvasActionIntentSchema.optional(),
+  source: canvasActionSourceSchema.optional(),
 }).strict();
 
 type CanvasRow = { id: string; course_id: string; lesson_id: string; name: string; document: string; revision: number };

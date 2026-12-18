@@ -1,6 +1,6 @@
 # StudyAI architecture
 
-StudyAI is a local-first, single-user React and TypeScript app. `npm run dev` starts four loopback services:
+StudyAI is a single-user React and TypeScript app that keeps study data local; AI inference is provider-configurable and is cloud-based by default. `npm run dev` starts four loopback services:
 
 | Service | Default address | Role |
 | --- | --- | --- |
