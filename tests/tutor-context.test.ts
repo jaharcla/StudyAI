@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { budgetTutorContext, diagnoseTutorMessages, getTutorContextBudget, TutorContextBudgetError } from "../server/tutor-context";
 
 describe("Tutor context budgeting", () => {
@@ -35,47 +35,14 @@ describe("Tutor context budgeting", () => {
     expect(result.omittedTurnCount).toBe(1);
   });
 
-  it("compacts protected canvas data instead of returning a raw budget error", () => {
-    const result = budgetTutorContext({
+  it("rejects protected canvas data that cannot fit without pruning", () => {
+    expect(() => budgetTutorContext({
       systemInstructions: "Instructions",
-      contexts: [{ description: "StudyAI active scientific canvas objects", value: { id: "equation-1", expression: "F=ma", detail: "x".repeat(5000) } }],
+      contexts: [{ description: "StudyAI active scientific canvas objects", value: { observed: "x".repeat(5000) } }],
       evidence: { sourceRef: "kept" },
-      conversation: [{ type: "human", content: "What is the selected equation?" }],
+      conversation: [{ type: "human", content: "Question" }],
       budgetTokens: 512,
-    });
-    const serialized = JSON.stringify(result.contexts);
-    expect(serialized).toContain("equation-1");
-    expect(serialized).toContain("F=ma");
-    expect(serialized).toContain("tutorContextCompaction");
-    expect(serialized.length).toBeLessThan(5000);
-    expect(result.estimatedTokens).toBeLessThanOrEqual(512);
-  });
-
-  it("drops course excerpts instead of refusing the request when the frame is tight", () => {
-    // The model holds the search tool on every turn with a course active, so prefetched excerpts
-    // are re-fetchable and are the last thing worth killing a request over.
-    const result = budgetTutorContext({
-      systemInstructions: "Instructions",
-      contexts: [{ description: "StudyAI active scientific canvas objects", value: { objects: [{ id: "shape-1", text: "Arrow" }] } }],
-      evidence: { status: "evidence", results: [{ sourceRef: "doc:page:3", excerpt: "y".repeat(4000) }] },
-      conversation: [{ type: "human", content: "What is the arrow I drew pointing at?" }],
-      budgetTokens: 600,
-    });
-    expect(result.courseEvidenceDropped).toBe(true);
-    expect(result.evidenceJson).toBe("null");
-    expect(result.estimatedTokens).toBeLessThanOrEqual(600);
-  });
-
-  it("keeps course excerpts when they fit", () => {
-    const result = budgetTutorContext({
-      systemInstructions: "Instructions",
-      contexts: [{ description: "StudyAI active scientific canvas objects", value: { objects: [] } }],
-      evidence: { status: "evidence", results: [{ sourceRef: "doc:page:3", excerpt: "Restoring force." }] },
-      conversation: [{ type: "human", content: "What is the arrow I drew pointing at?" }],
-      budgetTokens: 2000,
-    });
-    expect(result.courseEvidenceDropped).toBe(false);
-    expect(result.evidenceJson).toContain("doc:page:3");
+    })).toThrow(TutorContextBudgetError);
   });
 
   it("reports per-context and per-tool-result sizes when the required turn exceeds budget", () => {
@@ -89,7 +56,7 @@ describe("Tutor context budgeting", () => {
     try {
       budgetTutorContext({
         systemInstructions: "Tutor rules",
-        contexts: [{ description: "Active canvas scene", value: { scope: { boardId: "board-1" }, shapes: [{ id: "shape-1" }] } }],
+        contexts: [{ description: "Active Quickdraw board context", value: { scope: { boardId: "board-1" }, shapes: [{ id: "shape-1" }] } }],
         evidence: { status: "no_evidence" },
         conversation: [
           { type: "human", content: "Inspect the board." },
@@ -102,36 +69,13 @@ describe("Tutor context budgeting", () => {
     expect(error).toBeInstanceOf(TutorContextBudgetError);
     const diagnostics = (error as TutorContextBudgetError).diagnostics!;
     expect(diagnostics).toMatchObject({ phase: "protected_context_preflight", budgetTokens: 512 });
-    expect(diagnostics.contextItems).toEqual([{ description: "Active canvas scene", characters: expect.any(Number), included: true }]);
+    expect(diagnostics.contextItems).toEqual([{ description: "Active Quickdraw board context", characters: expect.any(Number), included: true }]);
     expect(diagnostics.messages.at(-1)).toMatchObject({ type: "tool", name: "get_canvas_state", contentCharacters: toolResult.length });
 
     const providerDiagnostics = diagnoseTutorMessages(providerMessages, 512);
     expect(providerDiagnostics).toMatchObject({ phase: "provider_message_preflight", budgetTokens: 512 });
     expect(providerDiagnostics.messages.at(-1)).toMatchObject({ type: "tool", name: "get_canvas_state", contentCharacters: toolResult.length });
     expect(providerDiagnostics.messages[0].contentCharacters).toBe("Inspect the board.".length);
-  });
-
-  it("trims several canvas read results instead of refusing a moderately populated board", () => {
-    const toolResult = (name: string) => ({ type: "tool", name, content: JSON.stringify({ boardId: "board-8", objectCount: 40, shapes: Array.from({ length: 40 }, (_, index) => ({ id: `shape-${index}`, type: "shape", x: index * 10, y: index * 10, props: { text: "evidence ".repeat(24) } })) }) });
-    const conversation = [
-      { type: "human", content: "Inspect the forearm free-body diagram. Are all forces and moment arms accounted for?" },
-      toolResult("get_canvas_state"),
-      toolResult("get_canvas_scene"),
-      toolResult("search_canvas_evidence"),
-    ];
-    const result = budgetTutorContext({
-      systemInstructions: "Tutor rules. ".repeat(600),
-      contexts: [
-        { description: "StudyAI active scientific canvas objects", value: { objects: [{ id: "force-1", kind: "force", magnitude: 20 }] } },
-        { description: "Active canvas scene", value: { scope: { boardId: "board-8" }, nodes: [] } },
-      ],
-      evidence: null,
-      conversation,
-      budgetTokens: 14336,
-    });
-    expect(result.conversation[0].content).toContain("forearm free-body diagram");
-    expect(result.conversation.slice(1).every((message) => String(message.content).includes("[tool result truncated]"))).toBe(true);
-    expect(result.estimatedTokens).toBeLessThanOrEqual(14336);
   });
 
   it("validates the configured context budget", () => {
@@ -143,4 +87,3 @@ describe("Tutor context budgeting", () => {
     expect(() => getTutorContextBudget({ TUTOR_MODEL_CONTEXT_LIMITS: "not-json" } as NodeJS.ProcessEnv, "local-model")).toThrow(/JSON object/);
   });
 });
-

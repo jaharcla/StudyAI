@@ -66,22 +66,12 @@ export function normalizeQuickdrawShape(shape: ShapeRecord): CanvasRecord {
 }
 
 function quickdrawBounds(shape: ShapeRecord): NonNullable<CanvasRecord["bounds"]> {
-  const props = obj(shape.props);
   if (shape.type === "text" || shape.type === "note") {
-    const p = props, scale = finite(p.scale) && p.scale > 0 ? p.scale : 1;
+    const p = shape.props, scale = finite(p.scale) && p.scale > 0 ? p.scale : 1;
     const rows = String(p.text ?? "").split("\n"), fontSize = p.size === "xl" ? 28 : p.size === "l" ? 22 : p.size === "s" ? 12 : 16;
     const width = finite(p.w) && p.autosize === false ? p.w * scale : Math.max(32, ...rows.map((row) => row.length * fontSize * 0.64)) * scale;
     const height = shape.type === "note" ? Math.max(200, rows.length * fontSize * 1.35 + 40) * scale : Math.max(fontSize * 1.32, rows.length * fontSize * 1.32) * scale;
     return rotateBounds(shape, { x: shape.x, y: shape.y, width, height });
-  }
-  if ((shape.type === "draw" || shape.type === "highlight") && Array.isArray(props.pts)) {
-    const points = worldStrokePoints(shape, props.pts);
-    if (points.length) {
-      const strokeWidth = ({ s: 2, m: 6, l: 12, xl: 24 } as Record<string, number>)[String(props.size)] ?? 6;
-      const pad = strokeWidth / 2;
-      const xs = points.map((point) => point.x), ys = points.map((point) => point.y);
-      return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, width: Math.max(...xs) - Math.min(...xs) + pad * 2, height: Math.max(...ys) - Math.min(...ys) + pad * 2 };
-    }
   }
   try {
     const b = pageBounds(shape);

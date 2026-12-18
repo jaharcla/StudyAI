@@ -3,16 +3,11 @@ import type Database from "better-sqlite3";
 import { z } from "zod";
 import { understandCanvas, type CanvasUnderstanding, type UnderstandCanvasArgs } from "../canvas-intelligence/service.js";
 import { normalizeCanvasInput } from "../canvas-intelligence/input.js";
-import { listCanvasRecognitionPrototypes } from "../canvas-intelligence/recognition/store.js";
 import { groupQuickdrawStrokes, selectQuickdrawOCRGroups } from "../canvas-intelligence/regions.js";
 import { OCRImageRegionSchema, type OCRImageRegion } from "../canvas-intelligence/types.js";
-import { isImageEgressAllowed } from "../canvas-intelligence/groq.js";
-import { providerUsageSnapshot } from "../canvas-intelligence/provider-usage.js";
 import { CanvasAnalysisValidationError, createCanvasAnalysisResult, currentCanvasRevision, type AuthoritativeCanvasRevision, type CanvasAnalysisResult } from "./contract.js";
-import { provenanceForStage } from "../canvas-intelligence/failure-contract.js";
 import { validateCanvasAnalysisAtReceiver } from "./receiver.js";
-import { saveCanvasAnalysis } from "./storage.js";
-import { CANVAS_OCR_DEFAULT_PADDING, CANVAS_OCR_MAX_REGIONS_LIMIT, canvasOCRRegionTransform, clampOCRRegionLimit, planCanvasOCRCrops, sameCanvasRegionBounds } from "../../src/canvas/ocr-regions.js";
+import { CANVAS_OCR_DEFAULT_PADDING, CANVAS_OCR_MAX_REGIONS_PER_ANALYSIS, canvasOCRRegionTransform, planCanvasOCRCrops, sameCanvasRegionBounds } from "../../src/canvas/ocr-regions.js";
 
 type CanvasRow = AuthoritativeCanvasRevision & { name?: string };
 
@@ -20,11 +15,10 @@ const CanvasAnalysisRequestSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
   document: z.unknown(),
   selectedIds: z.array(z.string().min(1).max(512)).max(5000).default([]),
-  allowImageEgress: z.boolean().optional(),
   image: z.object({
     base64: z.string().min(1).max(12_000_000).optional(),
     mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).default("image/png"),
-    regions: z.array(OCRImageRegionSchema).max(CANVAS_OCR_MAX_REGIONS_LIMIT).default([]),
+    regions: z.array(OCRImageRegionSchema).max(CANVAS_OCR_MAX_REGIONS_PER_ANALYSIS).default([]),
   }).strict().default({ mimeType: "image/png", regions: [] }).superRefine((image, context) => {
     if (image.base64 && image.regions.length) context.addIssue({ code: "custom", message: "Submit source-linked OCR regions or a legacy full-board image, not both." });
   }),
@@ -81,22 +75,10 @@ async function produce(
   });
   const knownIds = new Set([...canvasInput.nativeRecords.map((item) => item.id), ...canvasInput.scientificObjects.map((item) => item.id)]);
   if (input.selectedIds.some((id) => !knownIds.has(id))) throw new CanvasAnalysisValidationError("scope_mismatch", "A selected canvas object is not present in the persisted board.");
-  // Only skip image reading when there is nothing to read. The branch design
-  // reports uncaptured drawings as omitted regions instead of failing the whole
-  // analysis, so drawings without a captured crop are legal.
-  const hasImage = Boolean(input.image.base64) || input.image.regions.length > 0;
-  const fullBoard = normalizeCanvasInput({ boardId: row.boardId, snapshot: document.snapshot, scientificObjects: document.objects });
-  const hasDrawings = fullBoard.nativeRecords.some((record) => {
-    const raw = record.raw as Record<string, unknown> | null;
-    return raw?.typeName === "shape" || (raw?.typeName === undefined && record.type !== "unknown");
-  });
-  if (!hasImage && !hasDrawings && !fullBoard.scientificObjects.length) {
-    throw new CanvasAnalysisValidationError("invalid_result", "A rendered image is required when the board is empty.");
-  }
   const allRecordsInput = normalizeCanvasInput({ boardId: row.boardId, courseId: row.courseId, lessonId: row.lessonId, snapshot: document.snapshot, scientificObjects: document.objects, selectedIds: [] });
   const sourceGroupInput = { ...allRecordsInput, selectedIds: input.selectedIds };
   const sourceRegionGroups = groupQuickdrawStrokes(allRecordsInput);
-  const cropSelection = selectQuickdrawOCRGroups(allRecordsInput, input.selectedIds, clampOCRRegionLimit(process.env.CANVAS_OCR_MAX_REGIONS));
+  const cropSelection = selectQuickdrawOCRGroups(allRecordsInput, input.selectedIds);
   const selectedRegionIds = new Set(cropSelection.selected.map((group) => group.id));
   validateSourceRegions(sourceGroupInput, input.image.regions, selectedRegionIds);
   const understanding = await (options.analyze ?? understandCanvas)({
@@ -108,12 +90,8 @@ async function produce(
     selectedIds: input.selectedIds,
     image: input.image,
     expectedSourceRegionIds: sourceRegionGroups.map((group) => group.id),
-    skipOcr: !hasImage,
     userQuestion: "Analyze this persisted board. Separate observed canvas data from uncertain interpretations. Do not infer meaning from coordinates alone or propose edits.",
     mode: "deep",
-    ocrPolicy: "all",
-    allowImageEgress: input.allowImageEgress,
-    recognition: { prototypes: listCanvasRecognitionPrototypes(database, row.courseId) },
   });
   if (!understanding.evidence || !understanding.selectedContext || !understanding.fusion) {
     throw new CanvasAnalysisValidationError("invalid_result", "Canvas Intelligence did not return complete evidence and analysis context.");
@@ -132,17 +110,12 @@ async function produce(
   });
 
   const now = (options.now ?? (() => new Date()))().toISOString();
-  const invocations = understanding.stageInvocations ?? [];
-  const ocrProvenance = provenanceForStage("ocr", invocations);
-  const structureProvenance = provenanceForStage("structure", invocations);
-  const fusionProvenance = provenanceForStage("fusion", invocations);
   const provenance = [
     { id: "prov-canvas", stage: "canvas" as const, provider: "quickdraw" as const, method: "Persisted Quickdraw snapshot and scientific objects", model: null, createdAt: now },
     { id: "prov-geometry", stage: "geometry" as const, provider: "system" as const, method: "Deterministic Canvas Intelligence geometry observations", model: null, createdAt: now },
-    { id: "prov-recognition", stage: "recognition" as const, provider: understanding.recognition?.mode === "clip" ? "local" as const : "system" as const, method: "Canvas recognition adapter over deterministically rendered stroke groups", model: understanding.recognition?.adapterId ?? null, createdAt: now },
-    { id: "prov-ocr", stage: "ocr" as const, provider: ocrProvenance.provider, method: ocrProvenance.method, model: ocrProvenance.model, createdAt: now },
-    { id: "prov-structure", stage: "structure" as const, provider: structureProvenance.provider, method: structureProvenance.method, model: structureProvenance.model, createdAt: now },
-    { id: "prov-fusion", stage: "fusion" as const, provider: fusionProvenance.provider, method: fusionProvenance.method, model: fusionProvenance.model, createdAt: now },
+    { id: "prov-ocr", stage: "ocr" as const, provider: "system" as const, method: "Canvas Intelligence OCR stage; effective provider is not exposed by understandCanvas", model: null, createdAt: now },
+    { id: "prov-structure", stage: "structure" as const, provider: "system" as const, method: "Canvas Intelligence structure stage; effective provider is not exposed by understandCanvas", model: null, createdAt: now },
+    { id: "prov-fusion", stage: "fusion" as const, provider: "system" as const, method: "Canvas Intelligence fusion stage; effective provider is not exposed by understandCanvas", model: null, createdAt: now },
   ];
   const observedSourceIds = [...new Set(understanding.evidence.evidence.filter((item) => item.origin !== "model").flatMap((item) => item.sourceIds))];
   const supportingEvidenceIds = understanding.evidence.evidence.filter((item) => item.origin !== "model").map((item) => item.id);
@@ -187,15 +160,14 @@ async function produce(
   return validateCanvasAnalysisAtReceiver(database, result, scope);
 }
 
-export function createCanvasAnalysisProducerHandler(database: Database.Database, origin: string | ((request: IncomingMessage) => string), options: { analyze?: AnalyzeCanvas; now?: () => Date } = {}) {
+export function createCanvasAnalysisProducerHandler(database: Database.Database, origin: string, options: { analyze?: AnalyzeCanvas; now?: () => Date } = {}) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<boolean> => {
-    const requestOrigin = typeof origin === "function" ? origin(request) : origin;
     if (request.method !== "POST") return false;
     const url = new URL(request.url ?? "/", "http://localhost");
     const match = /^\/api\/canvases\/([^/]+)\/analysis$/.exec(url.pathname);
     if (!match) return false;
     const send = (status: number, data: unknown) => {
-      response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": requestOrigin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" });
+      response.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": origin, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" });
       response.end(JSON.stringify(data));
     };
     let boardId: string;
@@ -214,10 +186,8 @@ export function createCanvasAnalysisProducerHandler(database: Database.Database,
       return true;
     }
     try {
-      const usageBefore = usageTotals();
       const analysis = await produceCanvasAnalysisForPersistedBoard(database, { boardId, courseId, lessonId }, input, options);
-      saveCanvasAnalysis(database, boardId, courseId, lessonId, analysis.revision, analysis);
-      send(200, { analysis, telemetry: { totalMs: analysis.diagnostics.timings?.totalMs ?? 0, imageEgress: isImageEgressAllowed(input.allowImageEgress), usage: usageDelta(usageBefore) } });
+      send(200, { analysis });
     } catch (error) {
       if (error instanceof CanvasAnalysisValidationError) {
         const status = error.code === "scope_mismatch" || error.code === "stale_revision" ? 409 : 400;
@@ -232,25 +202,6 @@ export function createCanvasAnalysisProducerHandler(database: Database.Database,
     }
     return true;
   };
-}
-
-function usageTotals() {
-  return new Map(providerUsageSnapshot().map((entry) => [entry.provider, entry]));
-}
-
-function usageDelta(before: ReturnType<typeof usageTotals>) {
-  return providerUsageSnapshot()
-    .map((entry) => {
-      const previous = before.get(entry.provider);
-      return {
-        provider: entry.provider,
-        calls: entry.calls - (previous?.calls ?? 0),
-        promptTokens: entry.promptTokens - (previous?.promptTokens ?? 0),
-        completionTokens: entry.completionTokens - (previous?.completionTokens ?? 0),
-        costUsd: Number((entry.costUsd - (previous?.costUsd ?? 0)).toFixed(6)),
-      };
-    })
-    .filter((entry) => entry.calls > 0 || entry.promptTokens > 0 || entry.completionTokens > 0);
 }
 
 function readBody(request: IncomingMessage, limit = 20_000_000): Promise<string> {

@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { geometryObservations, quickdrawBondRelationships } from "./input.js";
 import type { OCRAssociation } from "./regions.js";
-import type { CanvasRecognitionStage } from "./recognition/types.js";
 import { BoundsSchema, CanvasSourceObjectRefSchema, CanvasSourceRegionSchema, CanvasSpatialAssociationSchema, type CanvasInput, type OCRResult, type StructureResult } from "./types.js";
 
 export const CanvasEvidenceSchema = z.object({
   id: z.string().min(1),
   revisionHash: z.string().min(1),
-  origin: z.enum(["native", "geometry", "ocr", "recognition", "model"]),
+  origin: z.enum(["native", "geometry", "ocr", "model"]),
   kind: z.enum(["object", "label", "quantity", "relationship", "observation", "association"]),
   subjectId: z.string().nullable(),
   claimKey: z.string().nullable(),
@@ -85,7 +84,7 @@ const explicitQuantity = (text: string) => {
 };
 const asNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-export function buildCanvasEvidence(input: CanvasInput, ocr: OCRResult, structure: StructureResult, associations: OCRAssociation[], recognition?: CanvasRecognitionStage | null): CanvasEvidenceBundle {
+export function buildCanvasEvidence(input: CanvasInput, ocr: OCRResult, structure: StructureResult, associations: OCRAssociation[]): CanvasEvidenceBundle {
   const known = new Set([...input.nativeRecords.map((x) => x.id), ...input.scientificObjects.map((x) => x.id)]);
   const regionById = new Map(input.image?.regions?.map((r) => [r.id, r]) ?? []);
   const regionIds = new Set(regionById.keys());
@@ -149,25 +148,6 @@ export function buildCanvasEvidence(input: CanvasInput, ocr: OCRResult, structur
       add({ origin: "geometry", kind: "association", subjectId: null, claimKey: null, claimValue: null, text: `${item.text} has a possible spatial association.`, sourceIds: supportIds, sourceRefs: refs, sourceRegionId: region?.id ?? null, sourceRegion: trustedSourceRegion, worldRegion: trustedWorldRegion, association, confidence: null, locationPrecision: trustedPrecision, uncertain: true, uncertaintyReasons: unique([...linked.uncertainty, ...(!region ? ["No server-validated source crop is available for this association."] : []), "Spatial association is not user-confirmed.", "Not a verified label assignment"]) });
     }
   });
-  for (const result of recognition?.results ?? []) {
-    const candidate = result.candidates[0];
-    const ids = sourceIds(result.sourceIds);
-    if (!candidate || !ids.length) continue;
-    const alternatives = candidate.alternatives.length ? ` (alternatives: ${candidate.alternatives.slice(0, 3).join(", ")})` : "";
-    add({
-      origin: "recognition",
-      kind: "observation",
-      subjectId: null,
-      claimKey: null,
-      claimValue: null,
-      text: `Recognized ${candidate.label} candidate at ${Math.round(candidate.confidence * 100)}% confidence${alternatives}`,
-      sourceIds: ids,
-      confidence: candidate.confidence,
-      locationPrecision: null,
-      uncertain: true,
-      uncertaintyReasons: [...result.uncertaintyReasons, "Recognition candidate; not user-confirmed."].slice(0, 16),
-    });
-  }
   for (const object of structure.objects) {
     if (!known.has(object.id)) { warnings.push("Rejected model object with unknown canvas ID."); continue; }
     const ids = sourceIds(object.sourceIds);
@@ -183,7 +163,6 @@ export function buildCanvasEvidence(input: CanvasInput, ocr: OCRResult, structur
     add({ origin: "model", kind: "observation", subjectId: null, claimKey: null, claimValue: null, text: observation.description, sourceIds: sourceIds(observation.sourceIds), confidence: observation.confidence, locationPrecision: null, uncertain: true, uncertaintyReasons: ["Model observation; claimed basis is not proof"] });
   }
   warnings.push(...structure.ambiguities.map((a) => `Structure ambiguity: ${a}`));
-  warnings.push(...(recognition?.warnings ?? []).map((warning) => `Recognition: ${warning}`));
   if (ocr.uncertain) warnings.push("OCR results contain uncertainty.");
   const grouped = new Map<string, CanvasEvidence[]>();
   for (const item of evidence) {

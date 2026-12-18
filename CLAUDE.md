@@ -42,32 +42,3 @@ This project is indexed by GitNexus as **StudyAI MK3** (167301 symbols, 547618 r
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->
-
-<!-- mcp-routing:start -->
-## MCP & plugin routing
-
-Inventory, live tool counts, and per-server detail: `docs/MCP_AND_PLUGINS.md`. Read it before reaching for
-anything outside these rules. Only the rules below change how work is done here:
-
-- **Two call styles.** `gitnexus`, `serena`, `gitlab`, `waterloo-learn`, `buffer` are direct — call the
-  namespace. Everything else sits behind `mcpproxy`: run `retrieve_tools` first, then invoke the tool through
-  the `call_with` variant it returns. Never report a capability as missing until `retrieve_tools` has been
-  tried with at least two different wordings.
-- **Graph before text.** `gitnexus` is local and indexed: `impact` / `context` / `query` cost nothing and are
-  correct on this repo. grep and read are the fallback for literals and `UNKNOWN` results, not the default.
-- **Don't write library APIs from memory.** LangGraph, LangChain, CopilotKit, ts-fsrs, React 19 and Vite all
-  move; check `context7` first.
-- **One memory authority: `agentmemory`.** The `memory` upstream is also connected. Do not split state across
-  both.
-- **No database MCP exists here.** Query `data/studyai.sqlite` with the PowerShell here-string recipe in
-  `docs/MCP_AND_PLUGINS.md`. Do not look for, install, or assume a DB server.
-- **Out of scope — do not reach for:** `buffer`, `penpot`, `treg`, `hf-mcp-server`, `com.supabase/mcp` (a
-  different project's read-only database), and every `minecraft-*` / `mc-asset` / `rea` / `sonic-filesystem`
-  entry.
-- **Spend and egress.** `treg` bills per call; `firecrawl` and `exa` burn credits. Ask before any call that
-  costs money, and never send `.env`, tokens, or user study data to an open-world tool.
-- **Secrets.** PATs are literal strings in `~/.config/opencode/opencode.json`. Never echo, copy, or paste
-  them; redact on sight.
-- **Write-capable upstreams** (`github`, `com.supabase/mcp`, `com.figma.mcp/mcp`): stay on read variants
-  unless the user asked for a change.
-<!-- mcp-routing:end -->

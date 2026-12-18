@@ -3,34 +3,12 @@ import type Database from "better-sqlite3";
 import { createEmptyCard, fsrs, Rating, State, type Card } from "ts-fsrs";
 import { parseCanvasDocument, type CanvasDocument } from "../../src/canvas/model.js";
 import { updateMastery, DEFAULT_BKT, selectWeakest } from "./bkt.js";
-import { RateCardSchema, SubmitAttemptSchema, isCopyStyleQuestionPrompt, type Rating as StudyRating } from "./contracts.js";
+import { RateCardSchema, SubmitAttemptSchema, type Rating as StudyRating } from "./contracts.js";
 import { initializeLearningSchema } from "./schema.js";
-import { indexedSources } from "./sources.js";
 import { LearningEventSchema, type LearningEvent } from "../../src/learning/activities/contracts.js";
 
 type QuestionDraft = { courseId: string; lessonId: string; concept: string; prompt: string; choices: Array<{ id: string; text: string }>; correctChoice: string; explanation: string; sourceDocumentId: string; sourcePage?: number | null; sourceExcerpt: string };
 type ReviewableQuestion = { id: string; version: number; concept_id: string; concept: string; prompt: string; choices: string; source_document_id: string; source_title: string; source_page: number | null; source_excerpt: string };
-
-export type CardInput = { courseId: string; lessonId: string; conceptId: string; front: string; back: string; sourceDocumentId?: string; sourcePage?: number | null; sourceExcerpt?: string };
-export type DueCard = { cardId: string; conceptId: string; concept: string; front: string; back: string; dueAt: string; sourceDocumentId?: string | null; sourcePage?: number | null; sourceExcerpt?: string; sourceTitle?: string };
-export type CardReviewInput = { cardId: string; rating: "Again" | "Hard" | "Good" | "Easy"; idempotencyKey: string };
-export type PracticeAnswerInput = { courseId: string; lessonId: string; artifactId: string; questionIndex: number; choiceId: string; idempotencyKey: string };
-export type PracticeAnswerResult = {
-  duplicate: boolean;
-  correct: boolean;
-  selectedChoiceId: string;
-  correctChoiceId: string;
-  correctAnswerText: string;
-  explanation: string;
-  source: { documentId: string; title: string; page: number | null; excerpt: string; sourceRef: string };
-  mastery: number;
-  dueAt: string;
-};
-type PracticeTestQuestion = {
-  concept: string; prompt: string; choices: Array<{ id: string; text: string }>;
-  correctChoice: string; explanation: string; sourceRef: string;
-  sourceDocumentId: string; sourcePage: number | null; sourceExcerpt: string;
-};
 
 export class LearningService {
   private readonly scheduler = fsrs({ enable_fuzz: false });
@@ -40,9 +18,7 @@ export class LearningService {
   addReviewedQuestion(input: QuestionDraft) {
     const choices = input.choices;
     if (!this.database.prepare("SELECT 1 FROM lessons WHERE course_id=? AND id=?").get(input.courseId, input.lessonId)) throw new Error("Lesson not found in this course.");
-    if (!input.sourceDocumentId) throw new Error("Choose a source document from this course.");
     if (!input.concept.trim() || !input.prompt.trim() || choices.length < 2 || new Set(choices.map((item) => item.id)).size !== choices.length || !choices.some((item) => item.id === input.correctChoice)) throw new Error("Question content is invalid.");
-    if (isCopyStyleQuestionPrompt(input.prompt)) throw new Error("Question is copy-style: it must not use 'According to the excerpt...' giveaway phrasing.");
     const chunks = this.database.prepare("SELECT d.title,c.page,c.content FROM documents d JOIN document_chunks c ON c.document_id=d.id WHERE d.id=? AND d.course_id=?").all(input.sourceDocumentId, input.courseId) as Array<{ title: string; page: number | null; content: string }>;
     if (this.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='di_documents'").get()) {
       const documentIntelligenceChunks = this.database.prepare("SELECT d.title,CASE WHEN c.unit_type='page' THEN c.unit_number ELSE NULL END page,c.content FROM di_documents d JOIN di_chunks c ON c.document_id=d.id WHERE d.id=? AND d.course_id=?").all(input.sourceDocumentId, input.courseId) as Array<{ title: string; page: number | null; content: string }>;
@@ -64,16 +40,11 @@ export class LearningService {
     return create();
   }
 
-  sources(courseId: string) {
-    return indexedSources(this.database, courseId);
-  }
-
-  ask(courseId: string, lessonId: string, conceptId = "") {
+  ask(courseId: string, lessonId: string) {
     const candidates = this.database.prepare(`SELECT q.id,q.version,q.concept_id,k.name concept,q.prompt,q.choices,q.source_document_id,q.source_title,q.source_page,q.source_excerpt,
       COALESCE((SELECT e.value FROM learning_mastery_evidence e WHERE e.concept_id=q.concept_id ORDER BY e.occurred_at DESC,e.sequence DESC LIMIT 1),0.1) mastery
       FROM reviewed_questions q JOIN learning_concepts k ON k.id=q.concept_id JOIN learning_cards c ON c.concept_id=k.id WHERE q.course_id=? AND q.lesson_id=? AND json_extract(c.fsrs_state,'$.due')<=? AND q.rowid=(SELECT MAX(q2.rowid) FROM reviewed_questions q2 WHERE q2.id=q.id)
-      AND (? = '' OR q.concept_id = ?)
-      AND NOT EXISTS(SELECT 1 FROM question_presentations p JOIN reviewed_questions pq ON pq.id=p.question_id AND pq.version=p.question_version WHERE pq.concept_id=q.concept_id AND p.status='asked')`).all(courseId, lessonId, this.now().toISOString(), conceptId, conceptId) as Array<ReviewableQuestion & { mastery: number }>;
+      AND NOT EXISTS(SELECT 1 FROM question_presentations p JOIN reviewed_questions pq ON pq.id=p.question_id AND pq.version=p.question_version WHERE pq.concept_id=q.concept_id AND p.status='asked')`).all(courseId, lessonId, this.now().toISOString()) as Array<ReviewableQuestion & { mastery: number }>;
     const chosen = selectWeakest(candidates);
     if (!chosen) return null;
     const id = randomUUID();
@@ -164,110 +135,6 @@ export class LearningService {
     });
     save();
     return { duplicate: false, cardId: card.id, rating: input.rating, reviewedAt: now.toISOString(), dueAt, state: State[next.state] };
-  }
-
-  /**
-   * Grades one answer from a generated practice-test artifact. The question, its answer key and
-   * its citation are re-read from the stored artifact on the server, so a client cannot invent an
-   * answer or a source. Grading uses the same LearningService authority as a reviewed question:
-   * BKT mastery via submit() and an FSRS schedule via rate() (Again for a miss, Good for a hit).
-   */
-  recordPracticeAnswer(input: PracticeAnswerInput): PracticeAnswerResult {
-    const unavailable = "This practice test is no longer available. Generate a new one from your lesson.";
-    const hasArtifacts = this.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_artifacts'").get();
-    const row = hasArtifacts
-      ? this.database.prepare("SELECT kind,content FROM studio_artifacts WHERE id=? AND course_id=? AND lesson_id=?")
-          .get(input.artifactId, input.courseId, input.lessonId) as { kind: string; content: string } | undefined
-      : undefined;
-    if (!row || row.kind !== "practice") throw new Error(unavailable);
-    const questions = (JSON.parse(row.content) as { questions?: PracticeTestQuestion[] }).questions ?? [];
-    const question = questions[input.questionIndex];
-    if (!question) throw new Error(unavailable);
-    if (!question.choices.some((choice) => choice.id === input.choiceId)) throw new Error("Choose one of the presented answers.");
-    const correctAnswerText = question.choices.find((choice) => choice.id === question.correctChoice)?.text ?? "";
-
-    const prior = this.database.prepare(`SELECT a.is_correct,a.selected_choice,e.explanation,e.source_document_id,e.source_title,e.source_page,e.source_excerpt,m.mastery,r.due_at
-      FROM learning_attempts a
-      JOIN grading_evidence e ON e.attempt_id=a.id
-      JOIN mastery_updates m ON m.attempt_id=a.id
-      LEFT JOIN review_logs r ON r.attempt_id=a.id
-      WHERE a.idempotency_key=?`).get(input.idempotencyKey) as {
-        is_correct: number; selected_choice: string; explanation: string; source_document_id: string;
-        source_title: string; source_page: number | null; source_excerpt: string; mastery: number; due_at: string | null;
-      } | undefined;
-    if (prior) {
-      return {
-        duplicate: true, correct: Boolean(prior.is_correct), selectedChoiceId: prior.selected_choice,
-        correctChoiceId: question.correctChoice, correctAnswerText, explanation: prior.explanation,
-        source: { documentId: prior.source_document_id, title: prior.source_title, page: prior.source_page, excerpt: prior.source_excerpt, sourceRef: question.sourceRef },
-        mastery: prior.mastery, dueAt: prior.due_at ?? this.now().toISOString(),
-      };
-    }
-
-    const added = this.addReviewedQuestion({
-      courseId: input.courseId, lessonId: input.lessonId, concept: question.concept,
-      prompt: question.prompt, choices: question.choices, correctChoice: question.correctChoice,
-      explanation: question.explanation, sourceDocumentId: question.sourceDocumentId,
-      sourcePage: question.sourcePage, sourceExcerpt: question.sourceExcerpt,
-    });
-    const presentationId = randomUUID();
-    this.database.prepare("INSERT INTO question_presentations(id,question_id,question_version,course_id,lesson_id) VALUES(?,?,?,?,?)")
-      .run(presentationId, added.id, added.version, input.courseId, input.lessonId);
-    const graded = this.submit({ presentationId, choiceId: input.choiceId, idempotencyKey: input.idempotencyKey });
-    if (graded.duplicate || !("mastery" in graded)) throw new Error("Your answer could not be saved. Try again.");
-    const card = this.database.prepare("SELECT id FROM learning_cards WHERE concept_id=?").get(added.conceptId) as { id: string } | undefined;
-    if (!card) throw new Error("Your practice card could not be prepared. Try again.");
-    const rated = this.rate({ cardId: card.id, idempotencyKey: `${input.idempotencyKey}:review`, rating: graded.correct ? "Good" : "Again" });
-    return {
-      duplicate: false, correct: graded.correct, selectedChoiceId: input.choiceId,
-      correctChoiceId: question.correctChoice, correctAnswerText, explanation: graded.explanation,
-      source: { ...graded.source, sourceRef: question.sourceRef },
-      mastery: graded.mastery, dueAt: rated.dueAt ?? this.now().toISOString(),
-    };
-  }
-
-  registerCard(input: CardInput) {
-    const run = this.database.transaction(() => {
-      const concept = this.database.prepare("SELECT id FROM learning_concepts WHERE course_id=? AND lesson_id=? AND name=?").get(input.courseId, input.lessonId, input.conceptId.trim()) as { id: string } | undefined;
-      const conceptId = concept?.id ?? randomUUID();
-      if (!concept) this.database.prepare("INSERT INTO learning_concepts(id,course_id,lesson_id,name) VALUES(?,?,?,?)").run(conceptId, input.courseId, input.lessonId, input.conceptId.trim());
-      const existing = this.database.prepare("SELECT id FROM learning_cards WHERE concept_id=?").get(conceptId) as { id: string } | undefined;
-      const cardId = existing?.id ?? randomUUID();
-      if (existing) this.database.prepare("UPDATE learning_cards SET front=?,back=?,source_document_id=?,source_page=?,source_excerpt=? WHERE id=?").run(input.front, input.back, input.sourceDocumentId ?? null, input.sourcePage ?? null, input.sourceExcerpt ?? null, cardId);
-      else {
-        const card = createEmptyCard(this.now());
-        this.database.prepare("INSERT INTO learning_cards(id,concept_id,fsrs_state,front,back,source_document_id,source_page,source_excerpt) VALUES(?,?,?,?,?,?,?,?)").run(cardId, conceptId, JSON.stringify(serializeCard(card)), input.front, input.back, input.sourceDocumentId ?? null, input.sourcePage ?? null, input.sourceExcerpt ?? null);
-      }
-      return { cardId };
-    });
-    return run();
-  }
-
-  dueCards(courseId: string, lessonId: string): DueCard[] {
-    const rows = this.database.prepare(`SELECT c.id card_id,c.concept_id,k.name concept,c.front,c.back,c.fsrs_state,c.source_document_id,c.source_page,c.source_excerpt,d.title source_title FROM learning_cards c
-      JOIN learning_concepts k ON k.id=c.concept_id LEFT JOIN documents d ON d.id=c.source_document_id WHERE k.course_id=? AND k.lesson_id=? AND c.front IS NOT NULL AND c.back IS NOT NULL`).all(courseId, lessonId) as Array<{ card_id: string; concept_id: string; concept: string; front: string; back: string; fsrs_state: string; source_document_id: string | null; source_page: number | null; source_excerpt: string | null; source_title: string | null }>;
-    const now = this.now().getTime();
-    return rows
-      .map((row) => ({ cardId: row.card_id, conceptId: row.concept_id, concept: row.concept, front: row.front, back: row.back, dueAt: (JSON.parse(row.fsrs_state) as SerializedCard).due, sourceDocumentId: row.source_document_id, sourcePage: row.source_page, sourceExcerpt: row.source_excerpt ?? "", sourceTitle: row.source_title ?? undefined }))
-      .filter((card) => Date.parse(card.dueAt) <= now)
-      .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
-  }
-
-  rateCard(input: CardReviewInput) {
-    const existing = this.database.prepare("SELECT due_at,state FROM flashcard_review_logs WHERE idempotency_key=?").get(input.idempotencyKey) as { due_at: string; state: string } | undefined;
-    if (existing) return { duplicate: true, cardId: input.cardId, dueAt: existing.due_at, state: existing.state };
-    const card = this.database.prepare("SELECT id,fsrs_state FROM learning_cards WHERE id=?").get(input.cardId) as { id: string; fsrs_state: string } | undefined;
-    if (!card) throw new Error("Card not found.");
-    const now = this.now();
-    const current = hydrateCard(JSON.parse(card.fsrs_state) as SerializedCard);
-    const next = this.scheduler.repeat(current, now)[Rating[input.rating as StudyRating]].card;
-    const dueAt = next.due.toISOString();
-    const save = this.database.transaction(() => {
-      this.database.prepare("UPDATE learning_cards SET fsrs_state=?,updated_at=? WHERE id=?").run(JSON.stringify(serializeCard(next)), now.toISOString(), card.id);
-      this.database.prepare("INSERT INTO flashcard_review_logs(id,card_id,rating,reviewed_at,due_at,state,idempotency_key) VALUES(?,?,?,?,?,?,?)").run(randomUUID(), card.id, input.rating, now.toISOString(), dueAt, State[next.state], input.idempotencyKey);
-    });
-    save();
-    return { duplicate: false, cardId: card.id, dueAt, state: State[next.state] };
   }
 
   private ensureCard(conceptId: string) {

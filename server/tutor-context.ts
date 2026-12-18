@@ -18,10 +18,9 @@ const protectedDescriptions = new Set([
   "StudyAI current workspace and structured canvas metadata",
   "StudyAI selected model",
   "StudyAI active scientific canvas objects",
-  "Active canvas scene",
+  "Active Quickdraw board context",
   "StudyAI canvas analysis result",
   "StudyAI active learning activity",
-  "Canvas reasoning state",
 ]);
 
 export class TutorContextBudgetError extends Error {
@@ -63,66 +62,25 @@ export function budgetTutorContext(input: {
   let contexts = protectedContexts;
   let conversation = requiredConversation;
   const canvasBudget = Math.min(8_000, Math.max(1_500, Math.floor(input.budgetTokens * 0.45)));
-  // Course excerpts are the only context the model can fetch again itself, now that the retrieval
-  // tool is bound on every turn with a course active. They are therefore the first thing to drop
-  // when the frame is tight, not a reason to refuse the request.
-  let evidence: unknown = input.evidence;
-  const measureWith = (contextList: ContextItem[], conversationTurns: any[]) => measure(input.systemInstructions, contextList, evidence, conversationTurns);
-  const base = measureWith(contexts, conversation);
+  const base = measure(input.systemInstructions, contexts, input.evidence, conversation);
   const canvasAnalysis = contexts.find((item) => item.description === "StudyAI canvas analysis result");
   if (canvasAnalysis && (base > input.budgetTokens || serializedCharacters(canvasAnalysis.value) > canvasBudget)) {
     contexts = contexts.map((item) => item === canvasAnalysis
       ? { ...item, value: compactCanvasAnalysisForTutor(item.value, canvasBudget) }
       : item);
   }
-  // The reasoning state has its own allowance: it is the primary board evidence on a
-  // large board, so it is bounded independently of the optional analysis budget.
-  const reasoningState = contexts.find((item) => item.description === "Canvas reasoning state");
-  if (reasoningState && serializedCharacters(reasoningState.value) > REASONING_STATE_MAX_CHARS) {
-    contexts = contexts.map((item) => item === reasoningState
-      ? { ...item, value: String(serializedValue(item.value)).slice(0, REASONING_STATE_MAX_CHARS) }
-      : item);
-  }
-  let compactedBase = measureWith(contexts, conversation);
-  if (compactedBase > input.budgetTokens && evidence !== null && evidence !== undefined) {
-    evidence = null;
-    compactedBase = measureWith(contexts, conversation);
-  }
-  // A selected scientific object can make the protected canvas contexts larger
-  // than the whole frame. Bound them before refusing the request; the model can
-  // still answer from the compacted shape and ask the student to narrow the
-  // selection. Never turn a large selection into a hard failure (2026-11-24
-  // rerun: selected Equation produced a raw budget error).
-  if (compactedBase > input.budgetTokens) {
-    contexts = contexts.map((item) => item.description === "Active canvas scene" || item.description === "StudyAI active scientific canvas objects"
-      ? { ...item, value: compactCanvasContextForTutor(item.value, canvasBudget) }
-      : item);
-    compactedBase = measureWith(contexts, conversation);
-  }
-  // Canvas read tools are bounded one by one, but several results can land in one turn.
-  // Trim them before refusing the request; the question and board scope stay intact.
-  const untrimmedConversation = conversation;
-  if (compactedBase > input.budgetTokens) {
-    conversation = conversation.map((message) => {
-      const role = message?._getType?.() ?? message?.type ?? message?.role;
-      if (role !== "tool" || typeof message.content !== "string") return message;
-      const limit = Math.min(canvasBudget, Math.max(1_000, Math.floor(message.content.length / 4)));
-      if (message.content.length <= limit) return message;
-      return Object.assign(Object.create(Object.getPrototypeOf(message)), message, { content: `${message.content.slice(0, limit)}\n[tool result truncated]` });
-    });
-    compactedBase = measureWith(contexts, conversation);
-  }
-  if (compactedBase > input.budgetTokens) throw new TutorContextBudgetError(compactedBase, input.budgetTokens, diagnoseTutorContext(input, contexts, untrimmedConversation, "protected_context_preflight"));
+  const compactedBase = measure(input.systemInstructions, contexts, input.evidence, conversation);
+  if (compactedBase > input.budgetTokens) throw new TutorContextBudgetError(compactedBase, input.budgetTokens, diagnoseTutorContext(input, contexts, conversation, "protected_context_preflight"));
 
   for (const item of optionalContexts) {
     const candidate = [...contexts, item];
-    if (measureWith(candidate, conversation) <= input.budgetTokens) contexts = candidate;
+    if (measure(input.systemInstructions, candidate, input.evidence, conversation) <= input.budgetTokens) contexts = candidate;
   }
 
   let includedTurns = 1;
   for (let index = turns.length - 2; index >= 0; index--) {
     const candidate = [...turns[index], ...conversation];
-    if (measureWith(contexts, candidate) > input.budgetTokens) break;
+    if (measure(input.systemInstructions, contexts, input.evidence, candidate) > input.budgetTokens) break;
     conversation = candidate;
     includedTurns++;
   }
@@ -131,9 +89,8 @@ export function budgetTutorContext(input: {
     contexts,
     conversation,
     canvasJson: JSON.stringify(contexts),
-    evidenceJson: JSON.stringify(evidence),
-    courseEvidenceDropped: evidence === null && input.evidence !== null && input.evidence !== undefined,
-    estimatedTokens: measureWith(contexts, conversation),
+    evidenceJson: JSON.stringify(input.evidence),
+    estimatedTokens: measure(input.systemInstructions, contexts, input.evidence, conversation),
     omittedContextCount: input.contexts.length - contexts.length,
     omittedTurnCount: Math.max(0, turns.length - includedTurns),
   };
@@ -281,13 +238,6 @@ function compactCanvasAnalysisForTutor(value: unknown, maxChars: number): unknow
   return compact;
 }
 
-/** Bound a protected canvas context while preserving scope and truncation flags. */
-function compactCanvasContextForTutor(value: unknown, maxChars: number): unknown {
-  const compact = boundedCanvasValue(value, 0, { remaining: maxChars });
-  if (!compact || typeof compact !== "object" || Array.isArray(compact)) return compact;
-  return { ...compact, tutorContextCompaction: { truncated: true } };
-}
-
 function compactFusion(value: unknown): unknown {
   const fusion = asRecord(value);
   return {
@@ -398,13 +348,6 @@ function diagnoseTutorContext(input: {
 
 function serializedCharacters(value: unknown): number {
   try { return JSON.stringify(value)?.length ?? 0; } catch { return 0; }
-}
-
-const REASONING_STATE_MAX_CHARS = 6_000;
-
-function serializedValue(value: unknown): string {
-  if (typeof value === "string") return value;
-  try { return JSON.stringify(value) ?? ""; } catch { return ""; }
 }
 
 function messageContentCharacters(value: unknown): number {

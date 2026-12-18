@@ -11,19 +11,12 @@ test("Canvas analysis is sent only after an explicit user action", async ({ page
   const { course, lesson } = await createCourseWithLesson(page.request);
   const submitted: Array<{ url: string; payload: Record<string, any> }> = [];
   await page.route(/\/api\/canvases\/[^/]+\/analysis\?/, async (route) => {
-    // Loading a stored analysis is a GET; only POSTs are user submissions.
-    if (route.request().method() !== "POST") { await route.continue(); return; }
     const url = new URL(route.request().url());
     const boardId = url.pathname.split("/").at(-2)!;
     const payload = route.request().postDataJSON() as Record<string, any>;
     submitted.push({ url: url.toString(), payload });
-    const fetchRow = () => page.request.get(`/api/canvases/${encodeURIComponent(boardId)}?course=${encodeURIComponent(course.id)}&lesson=${encodeURIComponent(lesson.id)}`).then((response) => response.json()) as Promise<{ id: string; course_id: string; lesson_id: string; revision: number; document: string }>;
-    let row = await fetchRow();
-    for (let attempt = 0; attempt < 10 && typeof row?.document !== "string"; attempt++) {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
-      row = await fetchRow();
-    }
-    if (typeof row?.document !== "string") throw new Error(`board ${boardId} was not persisted before analysis (row: ${JSON.stringify(row).slice(0, 120)})`);
+    const boardResponse = await page.request.get(`/api/canvases/${encodeURIComponent(boardId)}?course=${encodeURIComponent(course.id)}&lesson=${encodeURIComponent(lesson.id)}`);
+    const row = await boardResponse.json() as { id: string; course_id: string; lesson_id: string; revision: number; document: string };
     const savedDocument = JSON.parse(row.document);
     const canvasInput = normalizeCanvasInput({ boardId: row.id, courseId: row.course_id, lessonId: row.lesson_id, snapshot: savedDocument.snapshot, scientificObjects: savedDocument.objects, selectedIds: payload.selectedIds, image: payload.image });
     const ocr = OCRResultSchema.parse({ items: [], uncertain: false, raw: "" });
@@ -68,7 +61,6 @@ test("Canvas analysis is sent only after an explicit user action", async ({ page
   expect(submitted).toHaveLength(1);
   expect(submitted[0].payload).toMatchObject({ expectedRevision: expect.any(Number), image: { regions: [expect.objectContaining({ mimeType: "image/png", base64: expect.any(String), sourceIds: expect.any(Array), pixelToWorld: expect.any(Object) })] } });
   expect(submitted[0].payload.image.regions[0].base64.length).toBeGreaterThan(10);
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("handwritten F = 5 N keeps source evidence and a unique force candidate through Analyze Board", async ({ page, request }) => {

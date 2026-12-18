@@ -103,28 +103,4 @@ describe("adaptive learning subsystem", () => {
     learning = new LearningService(database, () => new Date(time));
     expect(learning.resume("c", "l")).toMatchObject({ phase: "ready", dueCard: expect.any(Object) });
   });
-
-  it("adds flashcard columns, registers a card, and rates it once per idempotency key", () => {
-    const learning = setup();
-    const card = learning.registerCard({ courseId: "c", lessonId: "l", conceptId: "Water", front: "H2O?", back: "Water" });
-    const columns = database.prepare("PRAGMA table_info(learning_cards)").all() as Array<{ name: string }>;
-    expect(columns.map((column) => column.name)).toEqual(expect.arrayContaining(["front", "back"]));
-    expect(database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='flashcard_review_logs'").get()).toBeTruthy();
-    const first = learning.rateCard({ cardId: card.cardId, rating: "Good", idempotencyKey: "card-1" });
-    const second = learning.rateCard({ cardId: card.cardId, rating: "Good", idempotencyKey: "card-1" });
-    expect(second.duplicate).toBe(true);
-    expect(first.dueAt).not.toBe("");
-    expect(database.prepare("SELECT count(*) total FROM review_logs").get()).toMatchObject({ total: 0 });
-    expect(database.prepare("SELECT count(*) total FROM flashcard_review_logs").get()).toMatchObject({ total: 1 });
-    expect(learning.dueCards("c", "l")).toEqual([]);
-  });
-});
-
-describe("quiz question quality", () => {
-  it("rejects copy-style questions and accepts a grounded application question", () => {
-    const learning = setup();
-    expect(() => learning.addReviewedQuestion({ courseId: "c", lessonId: "l", concept: "Water composition", prompt: "According to the excerpt, what is water's formula?", choices: [{ id: "a", text: "H2O" }, { id: "b", text: "CO2" }], correctChoice: "a", explanation: "The cited source supports the correct choice.", sourceDocumentId: "d", sourcePage: 4, sourceExcerpt: "Water is H2O, composed of hydrogen and oxygen." })).toThrow(/copy-style|giveaway/i);
-    const q = learning.addReviewedQuestion({ courseId: "c", lessonId: "l", concept: "Water composition", prompt: "What does water's formula imply about its atomic composition?", choices: [{ id: "a", text: "Two hydrogen atoms and one oxygen atom" }, { id: "b", text: "One hydrogen atom and two oxygen atoms" }], correctChoice: "a", explanation: "Water's formula H2O indicates two hydrogen atoms and one oxygen atom.", sourceDocumentId: "d", sourcePage: 4, sourceExcerpt: "Water is H2O, composed of hydrogen and oxygen." });
-    expect(q.version).toBe(1);
-  });
 });

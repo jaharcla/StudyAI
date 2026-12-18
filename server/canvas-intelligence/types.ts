@@ -64,7 +64,7 @@ function normalizeCanvasModelReferences(value: unknown, allowed: Set<string>) {
     const item = value as Record<string, unknown>;
     if (typeof item.id !== "string" || !allowed.has(item.id)) { rejected = true; return []; }
     const sourceIds = references(item.sourceIds);
-    return [{ ...item, kind: typeof item.kind === "string" && item.kind.trim() ? item.kind : "unknown", label: typeof item.label === "string" ? item.label : null, sourceIds: sourceIds.length ? sourceIds : [item.id], confidence: typeof item.confidence === "number" ? item.confidence : null, basis: "model" }];
+    return [{ ...item, label: typeof item.label === "string" ? item.label : null, sourceIds: sourceIds.length ? sourceIds : [item.id], confidence: typeof item.confidence === "number" ? item.confidence : null, basis: "model" }];
   });
   const relationships = (Array.isArray(input.relationships) ? input.relationships : []).flatMap((value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) { rejected = true; return []; }

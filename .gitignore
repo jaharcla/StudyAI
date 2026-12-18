@@ -1,5 +1,4 @@
 node_modules/
-.venv-qag/
 dist/
 .env
 data/
@@ -19,27 +18,3 @@ test-results/
 
 # Added by CopilotKit CLI: browser snapshots a coding agent writes.
 .playwright-mcp/
-.playwright-cli/
-.copilotkit/
-
-# Local reference downloads and one-off probes; not project sources.
-/*.zip
-/benchmark_models.py
-/check_env.py
-/task.md
-/tmp-board1.cjs
-/scripts/tmp-tutor-probe.ts
-.serena/project.local.yml
-
-# Private outreach working files — target lists and message drafts stay local.
-docs/outreach/
-docs/OUTREACH.md
-
-# Generated demo-video captures and working plans; not project sources.
-/artifacts/
-/VIDEO.md
-
-# Per-user agent workflows, skills and tooling. Each developer brings their own.
-.claude/skills/
-.opencode/
-.serena/

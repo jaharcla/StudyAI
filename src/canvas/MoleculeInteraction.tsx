@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@quickdrawjs/react";
-import { bondOrderSum, formalChargeForAtom, moleculeBonds, type Point, type ScientificObject, type BondOrder, newId } from "./model";
+import { bondOrderSum, formalChargeForAtom, moleculeBonds, type BondOrder, type Point, type ScientificObject } from "./model";
 import { atomWorldPosition, connectAtoms, moleculeBounds, moveAtom, placeAtom, type ScientificMolecule } from "./molecules";
 import type { Element } from "../science";
-import LewisSidebar from "./LewisSidebar";
-import RadialAtomActions from "./RadialAtomActions";
 import { translateObject } from "./geometry";
 
 type Props = { objects: ScientificObject[]; editor: Editor; enabled: boolean; interactive: boolean; selectedId?: string; onSelect: (id?: string) => void; onEdit: (id: string) => void; onCommit: (objects: ScientificObject[]) => void; onActivate: () => void; onFinish: () => void };
@@ -30,27 +28,6 @@ export function useMoleculeInteraction({ objects, editor, enabled, interactive, 
   const commit = (next: ScientificMolecule) => { onCommit(replace(next)); onSelect(next.id); };
   const updateAtom = (patch: Partial<NonNullable<typeof selectedAtom>>) => { if (selected && selectedAtom) commit({ ...selected, atoms: selected.atoms.map((atom) => atom.id === selectedAtom.id ? { ...atom, ...patch } : atom) }); };
   const updateBond = (value: BondOrder) => { if (selected && selectedBond) commit(connectAtoms(selected, selectedBond.from, selectedBond.to, value)); };
-  const radialElementOptions: Element[] = ["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"];
-  const cycleElement = (current: Element) => radialElementOptions[(radialElementOptions.indexOf(current) + 1) % radialElementOptions.length];
-  const atomScreen = selected && selectedAtom ? atomWorldPosition(selected, selectedAtom) : undefined;
-  const screen = atomScreen ? editor.pageToScreen(atomScreen.x, atomScreen.y) : undefined;
-  const radialX = screen ? Math.max(530, Math.min(screen.x, editor.container.clientWidth - 120)) : 0;
-  const radialY = screen ? Math.max(140, Math.min(screen.y, editor.container.clientHeight - 150)) : 0;
-  const radialOpen = Boolean(selected && selectedAtom && action !== "bond");
-  const radial = <RadialAtomActions
-    open={radialOpen}
-    x={radialX}
-    y={radialY}
-    radialAtom={selectedAtom}
-    onAddPair={() => { if (selectedAtom) updateAtom({ nonbondingElectrons: selectedAtom.nonbondingElectrons + 2 }); }}
-    onRemovePair={() => { if (selectedAtom && selectedAtom.nonbondingElectrons >= 2) updateAtom({ nonbondingElectrons: selectedAtom.nonbondingElectrons - 2 }); }}
-    onElement={(element) => { if (selectedAtom) updateAtom({ element: cycleElement(element) }); }}
-    onCharge={() => { if (selectedAtom) updateAtom({ nonbondingElectrons: (selectedAtom.nonbondingElectrons + 2) % 12 }); }}
-    onRemoveAtom={() => { if (!selected || !selectedAtom) return; const keep = selected.atoms.filter((atom) => atom.id !== selectedAtom.id).map((atom) => atom.id); commit({ ...selected, atoms: selected.atoms.filter((atom) => atom.id !== selectedAtom.id), resonanceForms: selected.resonanceForms.map((form) => ({ ...form, bonds: form.bonds.filter((bond) => keep.includes(bond.from) && keep.includes(bond.to)) })) }); setAtomId(undefined); }}
-    onBondFrom={() => { if (!selectedAtom) return; setAction("bond"); setBondFrom(selectedAtom.id); setAtomId(undefined); }}
-    onBondOrder={() => { if (!selected || !selectedAtom) return; const bond = moleculeBonds(selected).find((item) => item.from === selectedAtom.id || item.to === selectedAtom.id); if (bond) commit(connectAtoms(selected, bond.from, bond.to, bond.order === 1 ? 1.5 : bond.order === 1.5 ? 2 : bond.order === 2 ? 3 : 1)); }}
-    onResonance={() => { if (!selected) return; const active = selected.resonanceForms.find((form) => form.id === selected.activeResonanceId) ?? selected.resonanceForms[0]; const form = { id: newId("form"), name: `Resonance form ${selected.resonanceForms.length + 1}`, bonds: active.bonds.map((bond) => ({ ...bond })) }; commit({ ...selected, resonanceForms: [...selected.resonanceForms, form], activeResonanceId: form.id }); }}
-  />;
   const start = (event: React.PointerEvent<SVGElement>, molecule: ScientificMolecule, child?: string) => {
     if (!interactive || event.button !== 0) return;
     event.preventDefault(); event.stopPropagation(); editor.setSelection([]); onSelect(molecule.id); editor.container.focus();
@@ -90,25 +67,23 @@ export function useMoleculeInteraction({ objects, editor, enabled, interactive, 
   const surface = enabled && interactive ? <rect x={bounds.x} y={bounds.y} width={bounds.w} height={bounds.h} fill="transparent" className="science-placement-surface" onPointerMove={(event) => { if (bondFrom) setCursor(point(event)); }} onPointerDown={(event) => {
     if (event.button !== 0) return; event.preventDefault(); event.stopPropagation();
     if (action !== "atom") { setAtomId(undefined); setBondId(undefined); setBondFrom(undefined); return; }
-    const next = placeAtom(selected, point(event), element); commit(next); setAtomId(next.atoms.at(-1)?.id); setBondId(undefined); editor.container.focus();
+    const next = placeAtom(selected, point(event), element); commit(next); setAtomId(undefined); setBondId(undefined); editor.container.focus();
   }} /> : null;
-  const controls = (enabled || selected) && <LewisSidebar
-    element={element}
-    order={selectedBond?.order ?? order}
-    action={action}
-    onElement={(next) => { if (selectedAtom) { updateAtom({ element: next }); setBondFrom(undefined); return; } setAction("atom"); setElement(next); setAtomId(undefined); setBondFrom(undefined); onActivate(); }}
-    onBondOrder={(next) => { setOrder(next); setAction("bond"); const bond = selectedBond ?? (selected && selectedAtom ? moleculeBonds(selected).find((item) => item.from === selectedAtom.id || item.to === selectedAtom.id) : undefined); if (selected && bond) commit(connectAtoms(selected, bond.from, bond.to, next)); }}
-    onClose={() => { setBondFrom(undefined); onFinish(); }}
-    onInspect={() => { if (selected) onEdit(selected.id); }}
-    onFinish={() => { setBondFrom(undefined); onFinish(); }}
-    onPlace={() => { setAction("atom"); setAtomId(undefined); setBondId(undefined); setBondFrom(undefined); onActivate(); }}
-    onConnect={() => { setAction("bond"); setAtomId(undefined); setBondId(undefined); setBondFrom(undefined); onActivate(); }}
-  />;
+  const controls = (enabled || selected) && <div className="molecule-drawing-tools" role="toolbar" aria-label="Molecule construction">
+    <button className={enabled && action === "atom" ? "current" : ""} onClick={() => { setAction("atom"); setAtomId(undefined); setBondFrom(undefined); onActivate(); }}>Place atoms</button>
+    <label>Placement element<select aria-label="Placement element" value={element} onChange={(event) => setElement(event.target.value as Element)}>{["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"].map((item) => <option key={item}>{item}</option>)}</select></label>
+    <button className={enabled && action === "bond" ? "current" : ""} onClick={() => { setAction("bond"); setBondFrom(undefined); onActivate(); }}>Connect atoms</button>
+    <label>Bond order<select aria-label="Drawing bond order" value={selectedBond?.order ?? order} onChange={(event) => { const next = Number(event.target.value) as BondOrder; setOrder(next); updateBond(next); }}>{[1, 1.5, 2, 3].map((item) => <option key={item}>{item}</option>)}</select></label>
+    <button onClick={() => { setAction("move"); setBondFrom(undefined); onActivate(); }}>Move molecule</button>
+    {selectedAtom && <><label>Selected element<select aria-label="Selected atom element" value={selectedAtom.element} onChange={(event) => updateAtom({ element: event.target.value as Element })}>{["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"].map((item) => <option key={item}>{item}</option>)}</select></label><button onClick={() => updateAtom({ nonbondingElectrons: selectedAtom.nonbondingElectrons + 2 })}>Add lone pair</button><button disabled={selectedAtom.nonbondingElectrons < 2} onClick={() => updateAtom({ nonbondingElectrons: selectedAtom.nonbondingElectrons - 2 })}>Remove lone pair</button></>}
+    {selected && <button onClick={() => onEdit(selected.id)}>Inspect molecule</button>}
+    {enabled && <button onClick={() => { setBondFrom(undefined); onFinish(); }}>Finish molecule</button>}
+  </div>;
   const render = (molecule: ScientificMolecule) => {
     const box = moleculeBounds(molecule), zoom = editor.camera.z, selected = selectedId === molecule.id;
     const sourceAtom = molecule.atoms.find((atom) => atom.id === bondFrom);
     const from = sourceAtom && atomWorldPosition(molecule, sourceAtom);
-    return <g key={molecule.id} data-scientific-id={molecule.id} data-kind="molecule" data-radial-open={radialOpen && selected ? "true" : undefined} className={`science-molecule ${selected ? "selected" : ""}`} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}>
+    return <g key={molecule.id} data-scientific-id={molecule.id} data-kind="molecule" className={`science-molecule ${selected ? "selected" : ""}`} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}>
       {selected && <rect className="molecule-selection" x={box.x} y={box.y} width={box.width} height={box.height} rx={8 / zoom} strokeWidth={1 / zoom} />}
       <text className="molecule-name" style={{ pointerEvents: interactive ? "all" : "none" }} x={box.x} y={box.y - 10 / zoom} fontSize={12 / zoom} onPointerDown={(event) => start(event, molecule)} onDoubleClick={() => onEdit(molecule.id)}>{molecule.name}</text>
       {moleculeBonds(molecule).map((bond) => {
@@ -133,5 +108,5 @@ export function useMoleculeInteraction({ objects, editor, enabled, interactive, 
       <text className="molecule-count" x={box.x} y={box.y + box.height + 17 / zoom} fontSize={10 / zoom}>{molecule.atoms.length} atoms · {moleculeBonds(molecule).length} bonds · {molecule.resonanceForms.length} form{molecule.resonanceForms.length === 1 ? "" : "s"}</text>
     </g>;
   };
-  return { controls, surface, render, preview, radial };
+  return { controls, surface, render, preview };
 }

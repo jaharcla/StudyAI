@@ -14,8 +14,8 @@ export const AuthoritativeCanvasRevisionSchema = canvasFixtureSchema.shape.sourc
 
 export const CanvasAnalysisProvenanceSchema = z.object({
   id: identifier,
-  stage: z.enum(["canvas", "geometry", "ocr", "recognition", "structure", "fusion", "validation"]),
-  provider: z.enum(["quickdraw", "local", "groq", "system", "opencode-go", "openrouter", "gemini", "openai-compatible"]),
+  stage: z.enum(["canvas", "geometry", "ocr", "structure", "fusion", "validation"]),
+  provider: z.enum(["quickdraw", "local", "groq", "system"]),
   method: identifier,
   model: z.string().min(1).nullable(),
   createdAt: z.iso.datetime(),
@@ -238,7 +238,7 @@ export function createCanvasAnalysisResult(input: {
     ...input.canvasInput.scientificObjects.map((item) => ({ scope: "science" as const, id: item.id })),
   ].filter((item, index, all) => all.findIndex((candidate) => candidate.scope === item.scope && candidate.id === item.id) === index);
   const withProvenance = (item: z.infer<typeof CanvasEvidenceSchema>) => {
-    const stages = item.origin === "native" ? ["canvas"] : item.origin === "geometry" ? ["geometry"] : item.origin === "ocr" ? ["ocr"] : item.origin === "recognition" ? ["recognition"] : ["structure", "fusion"];
+    const stages = item.origin === "native" ? ["canvas"] : item.origin === "geometry" ? ["geometry"] : item.origin === "ocr" ? ["ocr"] : ["structure", "fusion"];
     const provenanceIds = provenance.filter((entry) => stages.includes(entry.stage)).map((entry) => entry.id);
     if (!provenanceIds.length) throw new CanvasAnalysisValidationError("invalid_result", `No provenance is recorded for ${item.origin} canvas evidence.`);
     return CanvasAnalysisEvidenceSchema.parse({ ...item, provenanceIds });

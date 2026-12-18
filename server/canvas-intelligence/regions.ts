@@ -1,5 +1,5 @@
 import { OCRResultSchema, type CanvasInput, type OCRImageRegion, type OCRResult } from "./types.js";
-import { CANVAS_OCR_MAX_REGIONS_PER_ANALYSIS, canvasOCRRegionTransform, groupCanvasInkStrokes, groupCanvasInkStrokesForOCR, isMathInkBoard, planCanvasOCRCrops, selectCanvasOCRGroups, type CanvasInkStrokeBounds, type CanvasOCRCropPlan, type CanvasStrokeGroup } from "../../src/canvas/ocr-regions.js";
+import { CANVAS_OCR_MAX_REGIONS_PER_ANALYSIS, canvasOCRRegionTransform, groupCanvasInkStrokes, planCanvasOCRCrops, selectCanvasOCRGroups, type CanvasInkStrokeBounds, type CanvasOCRCropPlan, type CanvasStrokeGroup } from "../../src/canvas/ocr-regions.js";
 
 export type StrokeGroup = CanvasStrokeGroup;
 export type OCRCropPlan = CanvasOCRCropPlan;
@@ -7,15 +7,12 @@ export type RenderedCrop = { base64: string; mimeType?: string; width: number; h
 export type OCRAssociation = { text: string; sourceIds: string[]; candidateIds: string[]; candidateRefs: Array<{ scope: "quickdraw" | "science"; id: string }>; status: "geometry-supported" | "ambiguous" | "unmatched"; geometricDistance: number | null; basis: "item-box" | "stroke-region" | "none"; uncertainty: string[] };
 
 export function groupQuickdrawStrokes(input: CanvasInput, gapThreshold = 24): StrokeGroup[] {
-  const records = quickdrawInkStrokeInputs(input);
-  const nonInk = input.nativeRecords.filter((record) => record.type !== "draw" && record.type !== "highlight").length;
-  return groupCanvasInkStrokesForOCR(records, { selectedIds: input.selectedIds, gapThreshold, mathMode: isMathInkBoard(records, input.scientificObjects.length + nonInk) });
+  return groupCanvasInkStrokes(quickdrawInkStrokeInputs(input), input.selectedIds, gapThreshold);
 }
 
 export function selectQuickdrawOCRGroups(input: CanvasInput, selectedIds = input.selectedIds, limit = CANVAS_OCR_MAX_REGIONS_PER_ANALYSIS) {
   const records = quickdrawInkStrokeInputs(input);
-  const nonInk = input.nativeRecords.filter((record) => record.type !== "draw" && record.type !== "highlight").length;
-  const groups = groupCanvasInkStrokesForOCR(records, { mathMode: isMathInkBoard(records, input.scientificObjects.length + nonInk) });
+  const groups = groupCanvasInkStrokes(records);
   const relevanceBounds = [
     ...input.nativeRecords.filter((record) => record.bounds && record.type !== "draw" && record.type !== "highlight").map((record) => record.bounds!),
     ...input.scientificObjects.map((object) => ({ x: object.x, y: object.y, width: object.width, height: object.height })),
@@ -65,7 +62,7 @@ export function localizeOCRByRegion(result: OCRResult, regions: OCRImageRegion[]
 
 export function associateOCRLabels(input: CanvasInput, result: OCRResult, maxDistance = 72, ambiguityMargin = 18): OCRAssociation[] {
   const candidates = [
-    ...input.nativeRecords.filter((record) => record.bounds && record.type !== "draw" && record.type !== "highlight" && record.type !== "text" && record.type !== "note").map((record) => ({ scope: "quickdraw" as const, id: record.id, bounds: record.bounds! })),
+    ...input.nativeRecords.filter((record) => record.bounds && record.type !== "draw" && record.type !== "highlight").map((record) => ({ scope: "quickdraw" as const, id: record.id, bounds: record.bounds! })),
     ...input.scientificObjects.map((object) => ({ scope: "science" as const, id: object.id, bounds: scientificObjectBounds(object) })),
   ];
   return result.items.map((item) => {

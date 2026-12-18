@@ -46,11 +46,6 @@ describe("canvas intelligence adapters", () => {
     expect(normalized.objects[0]).toMatchObject({ label: null, basis: "model" });
   });
 
-  it("defaults a missing model object kind instead of failing the whole analysis", () => {
-    const normalized = normalizeCanvasStructureOutput({ objects: [{ id: "shape-1", sourceIds: ["shape-1"], confidence: 0.9 }], relationships: [], observations: [], ambiguities: [] }, ["shape-1"]) as { objects: Array<{ kind: string; label: string | null; basis: string }> };
-    expect(normalized.objects[0]).toMatchObject({ kind: "unknown", label: null, basis: "model" });
-  });
-
   it("preserves unavailable model confidence as null", () => {
     const ids = ["molecule:co2", "shape:label"];
     const normalized = normalizeCanvasFusionOutput({ answer: "Possible molecule", objects: [{ id: "molecule:co2", kind: "molecule", sourceIds: ["molecule:co2"], confidence: null }], relationships: [], associations: [{ description: "Possible label", sourceIds: ["shape:label"], confidence: null }], uncertainties: [] }, ids);
@@ -232,24 +227,11 @@ describe("canvas intelligence adapters", () => {
     expect(calls.every((url) => url === "https://api.groq.com/openai/v1/chat/completions")).toBe(true);
   });
 
-  it("uses one expression region for a pure-ink math board", () => {
-    const snapshot = { document: { store: Object.fromEntries(Array.from({ length: 3 }, (_, index) => [`ink-${index}`, { id: `ink-${index}`, type: "draw", x: index * 100, y: 0, width: 10, height: 10 }])) } };
-    const input = normalizeCanvasInput({ boardId: "math-ink", snapshot });
-    const groups = groupQuickdrawStrokes(input);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].id).toContain("stroke-group:expression:");
-    expect(groups[0].sourceIds).toEqual(["ink-0", "ink-1", "ink-2"]);
-  });
-
   it("limits one analysis to three OCR image requests and reports the omitted source region", async () => {
     clearCanvasRecognitionCache();
     vi.stubEnv("CANVAS_INFERENCE_PROVIDER", "groq"); vi.stubEnv("CANVAS_OCR_PROVIDER", "groq");
-    vi.stubEnv("GROQ_API_KEY", "test-key"); vi.stubEnv("CANVAS_GROQ_MAX_REQUESTS_PER_MINUTE", "100");
-    vi.stubEnv("CANVAS_OCR_MAX_REGIONS", "3");
-    const snapshot = { document: { store: {
-      ...Object.fromEntries(Array.from({ length: 4 }, (_, index) => [`ink-${index}`, { id: `ink-${index}`, type: "draw", x: index * 100, y: 0, width: 10, height: 10 }])),
-      label: { id: "label", type: "text", x: 0, y: 40, width: 40, height: 16, props: { text: "F", size: "m", scale: 1 } },
-    } } };
+    vi.stubEnv("GROQ_API_KEY", "test-key"); vi.stubEnv("CANVAS_GROQ_MAX_REQUESTS_PER_MINUTE", "20");
+    const snapshot = { document: { store: Object.fromEntries(Array.from({ length: 4 }, (_, index) => [`ink-${index}`, { id: `ink-${index}`, type: "draw", x: index * 100, y: 0, width: 10, height: 10 }])) } };
     const input = normalizeCanvasInput({ boardId: "bounded", snapshot });
     const plans = planCanvasOCRCrops(groupQuickdrawStrokes(input));
     const regions = plans.map((plan) => ({ ...plan, base64: "aW1hZ2U=", mimeType: "image/png" as const, pixelWidth: plan.width, pixelHeight: plan.height }));

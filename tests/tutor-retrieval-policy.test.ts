@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recommendedToolsForQuery, requestsCanvasAction, requestsCanvasMetadata, shouldRetrieveCourseDocuments } from "../server/tutor-retrieval-policy";
+import { requestsCanvasMetadata, shouldRetrieveCourseDocuments } from "../server/tutor-retrieval-policy";
 
 describe("Tutor retrieval intent", () => {
   it("skips a greeting", () => {
@@ -10,13 +10,9 @@ describe("Tutor retrieval intent", () => {
     expect(shouldRetrieveCourseDocuments("Reply with exactly: STUDYAI-GROQ-CONNECTED")).toBe(false);
   });
 
-  it("keeps retrieval for a question about something drawn on the board", () => {
-    // Regression pin: a rule used to veto retrieval whenever the sentence mentioned the board,
-    // which silenced course grounding for exactly the questions that need it most.
-    expect(shouldRetrieveCourseDocuments("why does the spring in my diagram overshoot the equilibrium position")).toBe(true);
-    expect(shouldRetrieveCourseDocuments("is the upward arrow I drew a real force or just a reaction")).toBe(true);
-    expect(shouldRetrieveCourseDocuments("does the curve I drew fall to zero after five of these")).toBe(true);
-    expect(shouldRetrieveCourseDocuments("Explain this canvas.")).toBe(true);
+  it("skips simple canvas descriptions", () => {
+    expect(shouldRetrieveCourseDocuments("Can you tell me what is on the board?")).toBe(false);
+    expect(shouldRetrieveCourseDocuments("Explain this canvas.")).toBe(false);
   });
 
   it("keeps retrieval for source-grounded academic questions", () => {
@@ -25,36 +21,8 @@ describe("Tutor retrieval intent", () => {
     expect(shouldRetrieveCourseDocuments("Calculate the net force on the object.")).toBe(true);
   });
 
-  it("declines only messages that ask nothing", () => {
-    expect(shouldRetrieveCourseDocuments("Tell me a joke.")).toBe(true);
-    expect(shouldRetrieveCourseDocuments("")).toBe(false);
-  });
-});
-
-describe("Tutor canvas action intent", () => {
-  it("does not treat a question about change as an edit", () => {
-    expect(requestsCanvasAction("Which change in orbit level will produce a photon with the shortest wavelength? a, b or c?")).toBe(false);
-    expect(requestsCanvasAction("What happens if I move the shape?")).toBe(false);
-  });
-
-  it("still detects explicit edit requests", () => {
-    expect(requestsCanvasAction("Change the label to F.")).toBe(true);
-    expect(requestsCanvasAction("Can you move the arrow to the right?")).toBe(true);
-    expect(requestsCanvasAction("Please add a text label.")).toBe(true);
-  });
-});
-
-describe("Tutor library artifact intent", () => {
-  const available = ["make_library_artifact", "search_course_documents", "author_board"];
-
-  it("routes quiz, cards and slides requests to the library tool", () => {
-    expect(recommendedToolsForQuery("Quiz me on this lesson", available)).toContain("make_library_artifact");
-    expect(recommendedToolsForQuery("Make cards for these notes", available)).toContain("make_library_artifact");
-    expect(recommendedToolsForQuery("Make slides from this lesson", available)).toContain("make_library_artifact");
-  });
-
-  it("does not hijack ordinary questions or canvas authoring", () => {
-    expect(recommendedToolsForQuery("What is on the board?", available)).not.toContain("make_library_artifact");
+  it("skips casual nonacademic requests", () => {
+    expect(shouldRetrieveCourseDocuments("Tell me a joke.")).toBe(false);
   });
 });
 

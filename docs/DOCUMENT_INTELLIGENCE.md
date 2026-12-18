@@ -13,7 +13,7 @@ Imports are limited to 20 files and 50 MB per batch, with a 20 MB per-file limit
 
 ## Storage and retrieval
 
-Original files default to `data/documents/`. Metadata and extracted units are stored in `di_documents` and `di_units`; retrievable chunks are in `di_chunks`, indexed by the FTS5 table `di_chunk_search` (external content over `di_chunks`, kept in sync by the `di_chunks_ai` and `di_chunks_ad` triggers). The schema is created by `initializeDocumentIntelligenceSchema` in `server/document-intelligence/schema.ts`, which the data API calls at startup (`server/api.ts`); a database that has not run the data API since this subsystem landed will not have the `di_*` tables yet. SQLite FTS5 provides course-scoped lexical search with the `unicode61` tokenizer; the system does not use embeddings or reranking.
+Original files default to `data/documents/`. Metadata, extracted units, and chunks are stored in the local SQLite database in the `di_documents`, `di_units`, and `di_chunks` tables. SQLite FTS5 provides course-scoped lexical search; the system does not use embeddings or reranking.
 
 The Tutor receives candidate excerpts from the active course when retrieval is relevant. Source references identify a document, page/slide/text unit, and chunk. A citation identifies where text came from; it does not verify the answer's scientific correctness.
 
@@ -25,4 +25,4 @@ The UI and HTTP handler are in `src/components/document-intelligence` and `serve
 - `GET /api/document-intelligence/documents?course=…`
 - `GET /api/document-intelligence/source?course=…&ref=…`
 
-The document handler also supports reading and deleting a course-scoped document and serving its original file. Legacy TXT documents remain supported by the older API and are indexed for retrieval there, using a separate table family: `documents`, `document_chunks`, and the `chunk_search` FTS5 table.
+The document handler also supports reading and deleting a course-scoped document and serving its original file. Legacy TXT documents remain supported by the older API and are indexed for retrieval.

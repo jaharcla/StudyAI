@@ -8,8 +8,8 @@ test("keeps Tutor replies direct and canvas descriptions semantic", async ({ pag
   await selectCourseOnPage(page, course.title);
   await expect(page.getByRole("button", { name: "Choose canvas board" })).toBeVisible();
 
-  await expect.poll(async () => (await request.get(`/api/canvases?course=${course.id}&lesson=${lesson.id}`).then((response) => response.json())).length, { timeout: 15_000 }).toBeGreaterThan(0);
   const boards = await request.get(`/api/canvases?course=${course.id}&lesson=${lesson.id}`).then((response) => response.json());
+  expect(boards.length).toBeGreaterThan(0);
   const board = await request.get(`/api/canvases/${boards[0].id}?course=${course.id}&lesson=${lesson.id}`).then((response) => response.json());
   const document = JSON.parse(board.document);
   const suffix = Date.now();
@@ -26,8 +26,7 @@ test("keeps Tutor replies direct and canvas descriptions semantic", async ({ pag
   const assistant = tutor.locator('[data-testid="copilot-assistant-message"]');
   const chat = page.getByTestId("copilot-chat-textarea");
   await expect(page.locator(".suggestions")).toHaveCount(0);
-  await expect(page.getByTestId("tutor-empty-actions")).toBeVisible();
-  await expect(page.getByTestId("tutor-empty-actions")).toContainText(/explain a visible step|find a course passage/i);
+  await expect(tutor).toContainText(`Ask about ${lesson.title}`);
 
   await chat.fill("Reply with exactly: STUDYAI-OLLAMA-OK");
   await chat.press("Enter");
@@ -44,41 +43,4 @@ test("keeps Tutor replies direct and canvas descriptions semantic", async ({ pag
   await expect(assistant.last()).toContainText("arrow");
   await expect(assistant.last()).not.toContainText(new RegExp(arrowId));
   await expect(assistant.last()).not.toContainText(/coordinates?:|\bx\s*[=:]\s*\d+|\by\s*[=:]\s*\d+/i);
-});
-
-test("tutor starting actions meet the size and type tokens", async ({ page, request }) => {
-  const { course } = await createCourseWithLesson(request, `Tutor tokens ${Date.now()}`, "Token lesson");
-  await page.goto("/");
-  await selectCourseOnPage(page, course.title);
-  const actions = page.getByTestId("tutor-empty-actions");
-  await expect(actions).toBeVisible();
-
-  const measure = () => actions.evaluate((element) => {
-    const button = element.querySelector("button")!;
-    const label = element.querySelector("span")!;
-    const box = button.getBoundingClientRect();
-    return {
-      height: box.height,
-      width: box.width,
-      font: parseFloat(getComputedStyle(button).fontSize),
-      labelFont: parseFloat(getComputedStyle(label).fontSize),
-    };
-  });
-
-  const desktop = await measure();
-  expect(desktop.height).toBeGreaterThanOrEqual(36);
-  expect(desktop.font).toBeGreaterThanOrEqual(12);
-  expect(desktop.labelFont).toBeGreaterThanOrEqual(12);
-
-  await page.setViewportSize({ width: 375, height: 812 });
-  const phone = await measure();
-  expect(phone.height).toBeGreaterThanOrEqual(44);
-  expect(phone.width).toBeGreaterThanOrEqual(44);
-
-  const button = actions.locator("button").first();
-  await button.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  await expect(button).toBeFocused();
-  expect(await button.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
 });

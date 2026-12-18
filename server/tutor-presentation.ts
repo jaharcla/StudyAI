@@ -1,6 +1,3 @@
-import { directionAngleDegrees } from "../src/canvas/geometry.js";
-import { groundingNotice, type TutorEvidenceContract } from "./tutor-evidence-contract.js";
-
 export type TutorCitationCandidate = {
   sourceRef: string;
   filename: string;
@@ -11,28 +8,10 @@ export type TutorCitationCandidate = {
 };
 
 export type TutorCitation = Pick<TutorCitationCandidate, "sourceRef" | "filename" | "unitType" | "unitNumber">;
-export type TutorStudentResponse = { answer: string; citations: TutorCitation[]; rejectedCitationCount: number; evidence?: TutorEvidenceContract };
+export type TutorStudentResponse = { answer: string; citations: TutorCitation[]; rejectedCitationCount: number };
 export type TutorContextItem = { description: string; value: unknown };
-export type TutorPresentationOptions = {
-  linkMentionedSource?: boolean;
-  /** Grounded canvas refs (scope:id -> human label) collected from trusted tool/context layers. */
-  canvasRefs?: ReadonlyMap<string, string>;
-  /** Skip redacting raw canvas ids when the student explicitly asked for them. */
-  redactCanvasIds?: boolean;
-};
 
-/** Reasoning emitted inline by local and chat models must never reach the student. */
-export function stripTutorReasoning(text: string): string {
-  return text
-    .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, " ")
-    .replace(/^\s*<think(?:ing)?>[\s\S]*$/i, "")
-    .split("\n")
-    .filter((line) => !/^\s*(?:need (?:to )?search|let me (?:cite|check|search|use)|selectedCount\b|url[- ]encoded\b|i(?:'ll| will) (?:search|cite|call))\b/i.test(line))
-    .join("\n")
-    .trim();
-}
-
-export function presentTutorResponse(answer: string, candidates: readonly TutorCitationCandidate[], options: TutorPresentationOptions = {}): TutorStudentResponse {
+export function presentTutorResponse(answer: string, candidates: readonly TutorCitationCandidate[]): TutorStudentResponse {
   const candidateByRef = new Map(candidates.map((candidate) => [candidate.sourceRef, candidate]));
   const citations = new Map<string, TutorCitation>();
   let rejectedCitationCount = 0;
@@ -60,31 +39,24 @@ export function presentTutorResponse(answer: string, candidates: readonly TutorC
     }
   };
   const content = answer
-    // Models copy the literal placeholder out of the prompt. Never ship a dead link.
-    .replace(/#studyai-citation=(?:URL_ENCODED_SOURCE_REF|SOURCE_REF|YOUR_SOURCE_REF)/gi, "")
-    .replace(/\[([^\]]+)\]\[((?:studyai:\/\/document\/|https:\/\/studyai\.org\/document\/)[^\]]+)\]/g, (_match, _label: string, reference: string) => {
-      const rendered = renderReference(reference);
-      if (!rendered) { rejectedCitationCount++; return ""; }
-      return rendered;
-    })
-    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\(#studyai-citation=([^)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, encoded: string) => {
+    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\(#studyai-citation=([^\)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, encoded: string) => {
       let sourceRef: string;
       try { sourceRef = decodeURIComponent(encoded); } catch { rejectedCitationCount++; return ""; }
       const rendered = renderReference(sourceRef);
       if (!rendered) { rejectedCitationCount++; return ""; }
       return rendered;
     })
-    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\((studyai:\/\/document\/[^)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, sourceRef: string) => {
+    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\((studyai:\/\/document\/[^\)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, sourceRef: string) => {
       const rendered = renderReference(sourceRef);
       if (!rendered) { rejectedCitationCount++; return ""; }
       return rendered;
     })
-    .replace(/【([^】]*)\((https:\/\/studyai\.org\/document\/[^)]+)\)】/g, (_match, _label: string, reference: string) => {
+    .replace(/【([^】]*)\((https:\/\/studyai\.org\/document\/[^\)]+)\)】/g, (_match, _label: string, reference: string) => {
       const rendered = renderReference(reference);
       if (!rendered) { rejectedCitationCount++; return ""; }
       return rendered;
     })
-    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\((https:\/\/studyai\.org\/document\/[^)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, reference: string) => {
+    .replace(/(?:\[([^\]]*)\]|【([^】\]]*)[】\]])\((https:\/\/studyai\.org\/document\/[^\)]+)\)/g, (_match, _squareLabel: string | undefined, _fullWidthLabel: string | undefined, reference: string) => {
       const rendered = renderReference(reference);
       if (!rendered) { rejectedCitationCount++; return ""; }
       return rendered;
@@ -94,99 +66,15 @@ export function presentTutorResponse(answer: string, candidates: readonly TutorC
       if (rendered) return rendered;
       if (reference.startsWith("studyai://document/") || reference.startsWith("https://studyai.org/document/")) { rejectedCitationCount++; return ""; }
       return match;
-    })
-    // Board citations are resolved last so the document-citation sanitizer cannot strip them.
-    // A board ref is only linkable when it came from a trusted tool or context layer; drop the rest.
-    .replace(/\(\s*canvas:\s*(quickdraw|science):([^)\s]+)[^)]*\)/gi, (_match, scope: string, id: string) => {
-      const sourceRef = `${scope.toLowerCase()}:${id}`;
-      const label = options.canvasRefs?.get(sourceRef);
-      if (!label) return "";
-      citations.set(sourceRef, { sourceRef, filename: label, unitType: "canvas", unitNumber: 0 });
-      return `[${markdownLabel(label)}](#studyai-citation=${encodeURIComponent(sourceRef)})`;
-    })
-    // A citation with no label/ref is not a link. Drop the empty slot instead of
-    // shipping a bare "()" (seen in the 2026-11-24 CHEM rerun when the model
-    // emitted a malformed target that the sanitizer above rejected).
-    .replace(/(?:\[[^\]]*\]|【[^】\]]*[】\]])\s*\(\s*\)/g, () => { rejectedCitationCount++; return ""; })
-    .replace(/(?<![\p{L}\p{N}_])\(\s*\)(?![\p{L}\p{N}_])/gu, () => { rejectedCitationCount++; return " "; });
-  const redacted = options.redactCanvasIds === false
-    ? content
-    : content.replace(/\b(?:q|s|g|o|c):[A-Za-z0-9:_-]{3,}/g, "the referenced canvas item");
-  const cleaned = (rejectedCitationCount ? redacted.replace(/[ \t]{2,}/g, " ") : redacted).replace(/[ \t]+([,.;!?])/g, "$1");
-  const renderedCitations = [...citations.values()];
-  if (!options.linkMentionedSource || renderedCitations.length) return { answer: cleaned, citations: renderedCitations, rejectedCitationCount };
-
-  const sourceLine = cleaned.match(/(^|\n)[ \t]*source\s*:[^\n]*/i);
-  if (!sourceLine) return { answer: cleaned, citations: renderedCitations, rejectedCitationCount };
-  const mentionedSource = normalizeCitationText(sourceLine[0]);
-  const matches = candidates.filter((candidate) => mentionedSource.includes(normalizeCitationText(candidate.filename)) && mentionedSource.includes(normalizeCitationText(citationLocation(candidate))));
-  if (matches.length !== 1) return { answer: cleaned, citations: renderedCitations, rejectedCitationCount };
-
-  const candidate = matches[0];
-  const citation = { sourceRef: candidate.sourceRef, filename: candidate.filename, unitType: candidate.unitType, unitNumber: candidate.unitNumber };
-  const link = `[${markdownLabel(citation.filename + " · " + citationLocation(citation))}](#studyai-citation=${encodeURIComponent(citation.sourceRef)})`;
-  const linkedSourceLine = sourceLine[0].replace(/(^|\n)[ \t]*source\s*:[^\n]*/i, (_line, prefix: string) => `${prefix}Source: ${link}`);
-  return { answer: cleaned.replace(sourceLine[0], linkedSourceLine), citations: [citation], rejectedCitationCount };
-}
-
-function sanitizeMathDelimiters(line: string): string {
-  // Normalize math delimiters so KaTeX never sees a '$' inside math mode.
-  // A '$$...$$' block that only wrapped a single inline expression (the model
-  // sometimes nests '$...$' inside '$$...$$') is collapsed back to inline math
-  // so the result reads naturally instead of becoming a displayed equation.
-  return line.replace(/\$\$([\s\S]*?)\$\$/g, (_m, body: string) => {
-    const hadInnerDollar = body.includes("$");
-    const cleaned = body.replace(/\$/g, "").trim();
-    if (!cleaned) return "";
-    if (hadInnerDollar && !cleaned.includes("\n")) return `$${cleaned}$`;
-    if (cleaned.includes("\n")) return `$$\n${cleaned}\n$$`;
-    return `$$${cleaned}$$`;
-  })
-  .replace(/\$([^\n$]*?)\$/g, (_m, body: string) => `$${body.replace(/\$/g, "")}$`);
-}
-
-function hasProse(run: string): boolean {
-  const stripped = run.replace(/\\[a-zA-Z]+\{[^}]*\}/g, "").replace(/\\[a-zA-Z]+/g, "");
-  return /[A-Za-z]{2,}/.test(stripped);
-}
-
-function wrapBareRun(run: string): string {
-  if (run.includes("$")) return run;
-  const match = run.match(/^(.*?)([.!?]+\s*)$/);
-  const body = match ? match[1] : run;
-  const punct = match ? match[2] : "";
-  return `$${body.trim().replace(/\$/g, "")}$${punct}`;
+    });
+  const cleaned = rejectedCitationCount
+    ? content.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([,.;!?])/g, "$1")
+    : content;
+  return { answer: cleaned, citations: [...citations.values()], rejectedCitationCount };
 }
 
 export function renderTutorResponse(response: TutorStudentResponse): string {
-  const rendered = response.answer
-    .split(/(```[\s\S]*?```)/)
-    .map((part, index) => {
-      if (index % 2 === 1) return part;
-      const segments = part.split(/(\$\$[\s\S]+?\$\$|\$[^\n$]+?\$)/);
-      return segments.map((seg, j) => {
-        if (j % 2 === 1) return sanitizeMathDelimiters(seg);
-        let out = seg.replace(/\\\[([\s\S]+?)\\\]/g, (_m, body: string) => `$$${body.replace(/\$/g, "")}$$`);
-        out = out.replace(/\\\(([\s\S]+?)\\\)/g, (_m, body: string) => `$${body.replace(/\$/g, "")}$`);
-        out = out.split("\n").map((line) => {
-          if (/^\s*\$\$[\s\S]*\$\$\s*$/.test(line)) return sanitizeMathDelimiters(line);
-          if (/^\s*\$[^\n$]*\$$/.test(line)) return sanitizeMathDelimiters(line);
-          if (line.includes("$")) line = sanitizeMathDelimiters(line);
-          if (line.includes("$")) return line;
-          if (!/\\[a-zA-Z]/.test(line)) return line;
-          if (hasProse(line)) return line;
-          return line.replace(/([^\n]*?\\[a-zA-Z]+[^\n]*?)(?=\n|$)/g, (run) => {
-            if (run.includes("$")) return run;
-            if (!/\\[a-zA-Z]/.test(run)) return run;
-            if (hasProse(run)) return run;
-            return wrapBareRun(run);
-          });
-        }).join("\n");
-        return out;
-      }).join("").replace(/\$\$(?=\$)/g, () => "$$\n").replace(/\$(?=\$\$)/g, () => "$\n").replace(/\n{3,}/g, "\n\n");
-    }).join("");
-  const notice = response.evidence ? groundingNotice(response.evidence) : null;
-  return notice ? `${notice}\n\n${rendered}` : rendered;
+  return response.answer;
 }
 
 export function projectTutorContexts(contexts: TutorContextItem[], includeRawCanvasMetadata: boolean): TutorContextItem[] {
@@ -198,61 +86,10 @@ export function projectTutorContexts(contexts: TutorContextItem[], includeRawCan
   return contexts.map((item) => {
     if (item.description === "StudyAI current workspace and structured canvas metadata") return { ...item, value: projectWorkspace(item.value) };
     if (item.description === "StudyAI active scientific canvas objects") return { ...item, value: projectScienceContext(item.value, labels) };
-    if (item.description === "Active canvas scene") return { ...item, value: projectCanvasSceneContext(item.value, labels) };
+    if (item.description === "Active Quickdraw board context") return { ...item, value: projectQuickdrawContext(item.value, labels) };
     if (item.description === "StudyAI canvas analysis result") return { ...item, value: projectCanvasAnalysis(item.value) };
     return item;
   });
-}
-
-const INCOMPLETE_CANVAS_REASON = "Only part of the board is included; ask the user to select or zoom to the relevant area before claiming something is absent.";
-
-function projectCanvasSceneContext(value: unknown, labels: Map<string, string>): Record<string, unknown> {
-  const source = record(value);
-  if (!source.scene) {
-    return source.shapes ? projectQuickdrawContext(source.shapes, labels) : projectQuickdrawContext(value, labels);
-  }
-  const scene = record(source.scene);
-  const diagram = source.shapes ? projectQuickdrawContext(source.shapes, labels) : {};
-  const nodes = list(scene.nodes).map((node) => {
-    const item = record(node);
-    const text = string(item.text);
-    const confidence = typeof item.confidence === "number" ? item.confidence : null;
-    return {
-      ...(item.kind === "stroke-group" ? { id: string(item.id) } : {}),
-      kind: string(item.kind) ?? "unknown",
-      ...(text ? { text } : {}),
-      status: string(item.verificationStatus) ?? "unconfirmed",
-      ...(confidence !== null ? { confidence } : {}),
-      ...(list(item.uncertaintyReasons).length ? { uncertain: true } : {}),
-    };
-  });
-  const edges = list(scene.edges).map((edge) => {
-    const item = record(edge);
-    return {
-      relation: string(item.kind) ?? "related",
-      ...(typeof item.distance === "number" ? { distance: Math.round(item.distance) } : {}),
-    };
-  });
-  const ambientClusters = list(scene.ambientClusters).map((value) => {
-    const cluster = record(value);
-    const labels = list(cluster.sampleLabels).filter((label): label is string => typeof label === "string");
-    const unconfirmedCount = typeof cluster.unconfirmedCount === "number" ? cluster.unconfirmedCount : 0;
-    return {
-      summary: string(cluster.summary) ?? "Additional board content",
-      ...(labels.length ? { sampleLabels: labels } : {}),
-      ...(unconfirmedCount > 0 ? { unconfirmedCount } : {}),
-    };
-  });
-  return {
-    ...diagram,
-    scope: pick(record(scene.scope), ["boardId", "revision"]),
-    selectedCount: list(source.selectedIds).length,
-    nodes,
-    edges,
-    ...(ambientClusters.length ? { ambientClusters } : {}),
-    ...(Array.isArray(source.connections) ? { connections: list(source.connections) } : {}),
-    ...(scene.truncated === true ? { incomplete: true, incompleteReason: INCOMPLETE_CANVAS_REASON } : {}),
-  };
 }
 
 function projectWorkspace(value: unknown): Record<string, unknown> {
@@ -300,7 +137,7 @@ function projectScientificObject(value: unknown, labels: Map<string, string>): R
   if (kind === "bond") return { kind, label: object.label, from: labels.get(string(object.from) ?? "") ?? "an atom", to: labels.get(string(object.to) ?? "") ?? "an atom", order: object.order };
   if (kind === "equation") return { kind, expression: object.expression, variables: object.variables, ...(object.units ? { units: object.units } : {}), ...(object.result !== undefined ? { result: object.result } : {}), ...(object.mathWorkspace ? { mathWorkspace: projectMathWorkspace(object.mathWorkspace) } : {}) };
   if (kind === "graph") return pick(object, ["kind", "expression", "xRange", "xLabel", "yLabel", "points", "evaluationError"]);
-  if (kind === "vector" || kind === "force") return pick(object, ["kind", "components", "units", "label", "pointOfApplication"]);
+  if (kind === "vector" || kind === "force") return pick(object, ["kind", "components", "units", "label"]);
   if (kind === "measurement") return pick(object, ["kind", "value", "units", "label"]);
   if (kind === "anatomy") return pick(object, ["kind", "system", "labels"]);
   if (kind === "concept") return pick(object, ["kind", "title", "definition"]);
@@ -336,36 +173,11 @@ function projectQuickdrawContext(value: unknown, labels: Map<string, string>): R
     const text = string(shape.text)?.slice(0, 500);
     const alias = type === "text" || type === "note" ? `text label “${text ?? ""}”` : `${type} ${count}`;
     if (typeof shape.id === "string") aliases.set(shape.id, alias);
-    if (type === "draw" || type === "highlight") {
-      const stroke = record(shape.strokeSummary);
-      const bounds = record(stroke.bounds);
-      return {
-        kind: "freehand stroke",
-        ...(typeof stroke.pointCount === "number" ? { pointCount: stroke.pointCount } : {}),
-        ...([bounds.x, bounds.y, bounds.w, bounds.h].every((value) => typeof value === "number")
-          ? { bounds: [bounds.x, bounds.y, bounds.w, bounds.h] } : {}),
-        observation: "A drawn mark: use its position and the nearest labels to interpret it; do not treat it as meaningless.",
-      };
-    }
+    if (type === "draw" || type === "highlight") return { kind: "freehand mark", observation: "The meaning cannot be determined from this freehand mark alone." };
     if (type === "text" || type === "note") return { kind: "text label", text: text ?? "" };
-    if (type === "geo") return { kind: "shape", geometry: string(shape.geometry) ?? "shape" };
     const arrow = record(shape.arrow);
-    const directional = type === "arrow" || type === "line";
-    const from = finitePoint(arrow.from), to = finitePoint(arrow.to);
-    const direction = directional ? arrowDirection(arrow.from, arrow.to) : undefined;
-    const angle = directional && from && to ? Math.round(directionAngleDegrees(from, to) * 10) / 10 : undefined;
-    return {
-      kind: type,
-      ...(direction ? { direction } : {}),
-      ...(angle !== undefined ? { angleFromHorizontalDegrees: angle, verticalOrientation: verticalOrientation(angle) } : {}),
-      ...(Number(arrow.bend) ? { curved: true } : {}),
-      ...(typeof arrow.length === "number" ? { length: Math.round(arrow.length) } : {}),
-      ...(string(arrow.label) ? { label: string(arrow.label) } : {}),
-      ...(Array.isArray(arrow.labels) ? { labels: list(arrow.labels).map((label) => { const item = record(label); return { text: string(item.text) ?? "", confidence: typeof item.confidence === "number" ? item.confidence : null }; }) } : {}),
-      ...(Array.isArray(arrow.startAttached) ? { startAttached: list(arrow.startAttached).map((attachment) => { const item = record(attachment); return { kind: string(item.kind) ?? "unknown", ...(string(item.label) ? { label: string(item.label) } : {}), confidence: typeof item.confidence === "number" ? item.confidence : null }; }) } : {}),
-      ...(Array.isArray(arrow.endAttached) ? { endAttached: list(arrow.endAttached).map((attachment) => { const item = record(attachment); return { kind: string(item.kind) ?? "unknown", ...(string(item.label) ? { label: string(item.label) } : {}), confidence: typeof item.confidence === "number" ? item.confidence : null }; }) } : {}),
-      ...(arrow.unattached === true ? { unattached: true } : {}),
-    };
+    const direction = type === "arrow" || type === "line" ? arrowDirection(arrow.from, arrow.to) : undefined;
+    return { kind: type, ...(direction ? { direction } : {}), ...(Number(arrow.bend) ? { curved: true } : {}) };
   };
   const projectedSelected = selected.map((shape) => projectShape(record(shape)));
   const projectedVisible = visible.map((shape) => projectShape(record(shape)));
@@ -377,79 +189,28 @@ function projectQuickdrawContext(value: unknown, labels: Map<string, string>): R
   });
   const nearbyObjects = list(source.nearbyObjects).map((item) => projectNearbyObject(item, labels)).filter(Boolean);
   return {
-    scope: pick(record(source.scope), ["boardId", "revision"]),
     selected: projectedSelected,
     visible: projectedVisible,
     nearbyObjects,
     spatialRelationships: relationships,
-    ...(source.truncated === true ? { incomplete: true, incompleteReason: INCOMPLETE_CANVAS_REASON } : {}),
+    ...(source.truncated === true ? { incomplete: true } : {}),
   };
 }
 
-function roundNumbers(value: unknown): unknown {
-  if (typeof value === "number") return Number.isFinite(value) ? Math.round(value * 10) / 10 : value;
-  if (Array.isArray(value)) return value.slice(0, 24).map(roundNumbers);
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, roundNumbers(item)]));
-  return value;
-}
-
 function projectNearbyObject(value: unknown, labels: Map<string, string>): Record<string, unknown> | null {
-  const projected = projectNearbyObjectRaw(value, labels);
-  return projected ? roundNumbers(projected) as Record<string, unknown> : null;
-}
-
-function projectNearbyObjectRaw(value: unknown, labels: Map<string, string>): Record<string, unknown> | null {
   const item = record(value);
   const kind = string(item.kind);
   const detail = record(item.detail);
   if (!kind) return null;
-  if (kind === "molecule") {
-    // Present atoms with human labels only — raw ids must never reach the model
-    // (or the answer). Mirror projectScientificObject's C1/H1 labelling.
-    const counts = new Map<string, number>();
-    const atomLabels = new Map<string, string>();
-    const atoms = list(detail.atoms).map(record).map((atom) => {
-      const element = string(atom.element) ?? "atom";
-      const index = (counts.get(element) ?? 0) + 1;
-      counts.set(element, index);
-      const label = `${element}${index}`;
-      if (typeof atom.id === "string") atomLabels.set(atom.id, label);
-      return { label, element, nonbondingElectrons: atom.nonbondingElectrons };
-    });
-    const bonds = list(detail.bonds).map(record).map((bond) => ({
-      from: atomLabels.get(string(bond.from) ?? "") ?? "unknown atom",
-      to: atomLabels.get(string(bond.to) ?? "") ?? "unknown atom",
-      order: bond.order,
-    }));
-    return {
-      kind,
-      name: detail.name,
-      atomCount: detail.atomCount,
-      ...(typeof detail.formula === "string" ? { formula: detail.formula } : {}),
-      ...(atoms.length ? { atoms } : {}),
-      ...(bonds.length ? { bonds } : {}),
-    };
-  }
+  if (kind === "molecule") return { kind, name: detail.name, atomCount: detail.atomCount };
   if (kind === "bond") return { kind, label: detail.label, from: labels.get(string(detail.from) ?? "") ?? "an atom", to: labels.get(string(detail.to) ?? "") ?? "an atom", order: detail.order };
-  if (kind === "equation") return { kind, expression: detail.expression, variables: detail.variables, ...(detail.units ? { units: detail.units } : {}), ...(detail.result !== undefined ? { result: detail.result } : {}), ...(detail.evaluationError ? { evaluationError: detail.evaluationError } : {}) };
-  if (kind === "graph") return { kind, ...pick(detail, ["expression", "xRange", "xLabel", "yLabel", "pointCount", "points", "evaluationError"]) };
-  if (kind === "vector" || kind === "force") {
-    const components = Array.isArray(detail.components) ? detail.components.filter((value): value is number => typeof value === "number") : [];
-    const magnitude = Math.round(Math.hypot(...components) * 10) / 10;
-    // Components are already Cartesian (Y-up), so atan2(y, x) is the signed
-    // direction from horizontal. Keep a decimal so small inclinations survive.
-    const angleDegrees = components.length >= 2 ? Math.round(Math.atan2(components[1], components[0]) * 1800 / Math.PI) / 10 : undefined;
-    return {
-      kind,
-      ...(string(detail.label) ? { label: string(detail.label) } : {}),
-      ...(string(detail.units) ? { units: string(detail.units) } : {}),
-      ...(components.length ? { magnitude, ...(angleDegrees !== undefined ? { angleDegrees, verticalOrientation: verticalOrientation(angleDegrees) } : {}) } : {}),
-    };
-  }
+  if (kind === "equation") return { kind, expression: detail.expression, variables: detail.variables, ...(detail.units ? { units: detail.units } : {}) };
+  if (kind === "graph") return pick({ kind, ...detail }, ["kind", "expression", "xRange", "xLabel", "yLabel", "pointCount"]);
+  if (kind === "vector" || kind === "force") return pick({ kind, ...detail }, ["kind", "components", "units", "label"]);
   if (kind === "measurement") return pick({ kind, ...detail }, ["kind", "value", "units", "label"]);
-  if (kind === "anatomy") return pick({ kind, ...detail }, ["kind", "structureId", "system", "labels"]);
+  if (kind === "anatomy") return pick({ kind, ...detail }, ["kind", "system", "labels"]);
   if (kind === "concept") return pick({ kind, ...detail }, ["kind", "title", "definition"]);
-  if (kind === "relationship") return { kind, label: detail.label, from: labels.get(string(detail.fromId) ?? "") ?? "one object", to: labels.get(string(detail.toId) ?? "") ?? "another object" };
+  if (kind === "relationship") return { kind, label: detail.label };
   if (kind === "linked-note" || kind === "linked-document") return pick({ kind, ...detail }, ["kind", "title", "excerpt"]);
   if (kind === "question") return pick({ kind, ...detail }, ["kind", "prompt", "answer"]);
   if (kind === "flashcard") return pick({ kind, ...detail }, ["kind", "front", "back"]);
@@ -545,17 +306,6 @@ function scientificLabels(objects: unknown[]): Map<string, string> {
   return labels;
 }
 
-function finitePoint(value: unknown): { x: number; y: number } | undefined {
-  const point = record(value);
-  return [point.x, point.y].every((item) => typeof item === "number" && Number.isFinite(item))
-    ? { x: Number(point.x), y: Number(point.y) }
-    : undefined;
-}
-
-function verticalOrientation(degrees: number): string {
-  return degrees > 0 ? "above horizontal" : degrees < 0 ? "below horizontal" : "horizontal";
-}
-
 function arrowDirection(from: unknown, to: unknown): string | undefined {
   const a = record(from), b = record(to);
   if (![a.x, a.y, b.x, b.y].every((value) => typeof value === "number" && Number.isFinite(value))) return undefined;
@@ -611,9 +361,5 @@ function citationLocation(citation: TutorCitation): string {
 }
 
 function markdownLabel(value: string): string {
-  return value.replace(/[[\]\\]/g, " ");
-}
-
-function normalizeCitationText(value: string): string {
-  return value.normalize("NFKC").replace(/[‐‑‒–—−]/g, "-").toLocaleLowerCase();
+  return value.replace(/[\[\]\\]/g, " ");
 }
